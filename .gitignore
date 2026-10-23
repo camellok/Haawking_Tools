@@ -26,3 +26,6 @@ node_modules/
 
 # Add tool-specific generated files in that tool's own .gitignore.
 # Keep distributable binaries, example outputs, and IDE project files trackable.
+
+# Local Haawking / Eclipse IDE workspace state
+.metadata/
