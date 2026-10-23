@@ -5,11 +5,11 @@
 
 ## 范围与分工
 
-工具名称为 `hx2000_attach_debug_test`，目录为 `tools/hx2000_attach_debug_test/`。新增工程名、文件名使用下划线。
+工具名称为 `hx2000_attach_debug`，目录为 `tools/hx2000_attach_debug/`。新增工程名、文件名使用下划线。
 
 这里集中维护 HX2000 的 Attach 调试共用文档、PowerShell 入口和 GDB 采集脚本。具体芯片的 OpenOCD 配置、存储器边界和验证结果单独组织；首个验证对象为 HX280025，不能将该芯片的调试能力或地址布局直接推广到整个系列。
 
-用户负责单独创建 HX280025 Haawking IDE 测试工程。Codex 不复制原模板创建替代 IDE 工程，不修改 IDE 配置。待用户提供实际工程后，在该工程中核实并集成测试模式、现场标记与 Trap 保存入口。
+用户已创建 `hx28002x_attach_debug_base/` Haawking IDE 工程。Codex 直接在该工程中集成测试模式、现场标记与 Trap 保存入口；不另建替代工程，不修改 IDE 调试配置、工作区或原下载配置。若编译配置确实无法满足验证要求，优先采用源文件局部属性和原工程既有构建方式，必要差异在实施前明确提出。
 
 固件由对应芯片的 IDE 工程构建；共用工具消费其 ELF、MAP、反汇编及明确的 SRAM 边界，不再另建一套固件构建系统。
 
@@ -19,10 +19,10 @@
 
 ## 目录安排
 
-下列为计划结构，脚本和芯片配置经核实后才创建，不用空文件表示已完成。
+可复用文档和脚本放在芯片工程外；芯片专用配置、源码、内存布局、实际环境和验证证据放在芯片工程内。先实现一个芯片，不为未来型号建立空目录或公共固件框架。
 
 ```text
-hx2000_attach_debug_test/
+hx2000_attach_debug/
   README.md
   docs/
     design.md
@@ -33,26 +33,37 @@ hx2000_attach_debug_test/
     start_attach_server.ps1
     collect_context.ps1
     attach.gdb
-  config/
-    hx280025/
-      attach_only.cfg
-  validation/
-    hx280025/
+  hx28002x_attach_debug_base/
+    README.md
+    src/
+      main.c
+      fault_test.c
+      fault_test.h
+      trap_capture.S
+    device/                   # 现有原厂初始化
+    haawking-drivers/          # 现有原厂启动与链接文件
+    config/
+      haawking.cfg            # 现有 IDE 配置，保持不动
+      attach_only.cfg         # 芯片专用 Attach 配置
+      attach_target.psd1      # 芯片内存边界及采集配置
+    debug/
       environment.md
       test_results.md
+    .cproject                 # 既有 IDE 工程
+    .project
 ```
 
-HX280025 IDE 工程可以在该工具下的独立子目录，也可以位于外部工作区；以用户实际创建的路径为准。脚本通过参数接受 ELF、配置文件和采集输出目录，不依赖 IDE 工作区绝对路径。
+上图为交付安排，不表示待创建脚本或配置已经完成。工程已有的其他依赖与配置保留。
 
-共用文档解释原理、采集方法和限制；芯片配置与验证记录描述型号相关事实。芯片工程的 README 只需链接共用说明，并补充构建与首次烧写方法，避免维护重复文档。
+共享脚本接受工程目录和芯片配置路径，并从工程专用配置取得内存边界；不得把 HX280025 地址或设备 ID 写死在共享脚本。不同芯片工程各自保留适配差异，共用文档通过相对链接引用。
 
-IDE 的 `.metadata/` 属于本机工作区数据，不提交到仓库、不删除或移动。原 `hx280025_attach_debug_test/` 下已存在此类数据，改名只迁移本工具的受版本控制文档，不迁移用户工作区。
+新增文件名与工程名使用下划线，原厂已有文件名保持原样。IDE `.metadata/` 属于本机状态，继续忽略，不移动、删除或提交。用户已将共用目录调整为 `hx2000_attach_debug/`，同步采用该实际路径，不再保留第二份同内容目录。
 
-## HX280025 初步调查依据
+## HX280025 工程调查依据
 
-以下信息来自现有参考模板，不能代替用户即将创建的工程配置：
+已检查用户创建的 `hx28002x_attach_debug_base/`：`.project` 的工程名一致；`.haawking` 指定 HXS320F280025、EDD 配置，`.cproject` 定义 `DSC280025C_EDD` 和 `HAL_DRIVERLIB`，选择 Flash 构建。当前 `main.c` 仅调用 `Device_init()` 后循环，尚无测试逻辑。以下原厂文件及配置均在新工程内找到：
 
-- 参考模板：`D:/WorkSpace/HaawkFOC_Learning/HX0025EDD_Driverlib_Temp`。
+- 实际工程：`D:/ApplicationNotes_Release/Haawking_Tools/tools/hx2000_attach_debug/hx28002x_attach_debug_base`。
 - 模板宏为 `DSC280025C_EDD`、`HAL_DRIVERLIB`。
 - 原厂 `common/crt.S` 设置 `mtvec`、GP、SP，调用 `_init` 和 `main`，其 `trap_entry` 为死循环。
 - Flash 链接脚本为 `HXS320F280025C_EDD_link_FLASH.ld`，依赖 `Peripheral.ld` 和 `BootROM.ld`。原厂启动代码、链接脚本和底层初始化优先复用，不凭空重写。
@@ -60,13 +71,13 @@ IDE 的 `.metadata/` 属于本机工作区数据，不提交到仓库、不删�
 - 本机已查到 `D:/Haawking-IDE-2.3.18/haawking-tools/compiler/haawking-elf-gcc/bin/haawking-elf-gcc.exe`，版本 12.2.0；同目录 `haawking-elf-gdb.exe` 为 12.1。
 - 厂商 OpenOCD 位于 `D:/Haawking-IDE-2.3.18/haawking-tools/openocd/bin/openocd.exe`。沙箱运行 `--version` 出现 Win32 error 5，版本尚未确认。
 - 参考配置为 CMSIS-DAP、JTAG、ID `0x35c03`；实际 Probe、transport、板卡和芯片版本仍需确认。
-- 参考 `.launch` 包含 `monitor reset init`，启用了下载，不用于 Attach，也不修改它。
-- 参考 OpenOCD 配置使用 SRAM 工作区并启用 Flash programming，不能原样作为现场采集配置。
+- 工程 `.launch` 包含 `monitor reset init`，启用了下载，不用于 Attach，也不修改它。
+- 工程 OpenOCD 配置使用 SRAM 工作区并启用 Flash programming，不能原样作为现场采集配置。
 - SDK 存在 `SysCtl_getResetCause()` 与 RESC 定义；仍需核实调试复位覆盖范围及读取副作用。
 
 旧模板工具前缀为 `riscv32-haawking-elf-`，与本机 2.3.18 的文件名不同。以用户实际工程使用的工具链、ISA、ABI 为准，不因文件名类似就认定兼容。
 
-## 待集成的测试固件要求
+## 测试固件要求
 
 在用户创建的 HX280025 工程中实现三种模式：正常循环计数；三级非内联调用后进入主动死循环；同样的调用链触发同步异常并停留在 Trap Handler。同步异常优先验证非法指令，以实际反汇编和板上 mcause/mepc 为依据。
 
@@ -106,4 +117,14 @@ PowerShell 通过参数选择厂商 OpenOCD、独立 `.cfg`、GDB、ELF 和输�
 
 ## 下一步
 
-用户创建 HX280025 Haawking IDE 工程后提供其实际路径。基于该工程确认芯片、启动、链接和工具链配置，再集成测试固件并实现经核实的芯片专用配置及共享采集入口。
+基于已提供工程连续完成源码集成、共享脚本、芯片专用配置、文档和离线检查。固件编译以该工程实际工具链为准；当前尚无生成的 Debug/makefile 或 ELF，需要核实实际 IDE 的工具链映射。实验环境确认后再进行板上首次烧写和 Attach；没有硬件证据的验收项保持 UNKNOWN。
+
+## 本轮实施约定与待确认条件
+
+1. 三种模式用 `fault_test.h` 中编译期配置选择，默认正常运行。故障模式不通过 Attach 会话写变量触发；每次实验明确记录构建模式及 ELF。
+2. 不引入额外外设、串口、RTOS 或统一 HAL。以全局标记和采集文件观察结果，保存调用链与栈标记。
+3. 保留原厂启动与链接机制。应用正常初始化后安装实验专用 Trap 入口，汇编检查确保不修改 SP；需要使用的 CSR 以实际芯片支持为准。
+4. 原 `.launch`、`.haawking` 和 `config/haawking.cfg` 不作为 Attach 入口，也不修改。新增 `config/attach_only.cfg` 供 PowerShell 独立调用。
+5. 共用脚本不包含芯片硬编码，不自动下载、复位、运行、单步、解锁或关闭目标电源；个别 CSR 失败继续保存其他证据。
+6. 所有硬件动作只针对确认的独立实验板及测试固件。实际 Probe、JTAG/cJTAG、供电方式、芯片版本与 IDE 安装路径是环境信息；未确认前不接触目标硬件。
+7. 本轮先完成能够离线验证的交付。确认方案后，常规代码组织、错误修复和检查由 Codex 连续完成；只有影响既有约束或需要缺失的硬件条件时再提出问题。

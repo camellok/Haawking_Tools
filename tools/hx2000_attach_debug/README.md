@@ -1,4 +1,4 @@
-# HX2000 Attach Debug Test
+# HX2000 Attach Debug
 
 ## Attach Only — DO NOT RESET / DO NOT LOAD
 
@@ -10,10 +10,10 @@
 
 - [设计与分工](docs/design.md)：共用文档、脚本与芯片专用配置的组织方式。
 - `scripts/`（计划）：PowerShell 启动入口与 GDB 采集脚本。
-- `config/<chip>/`（计划）：按芯片维护独立 OpenOCD 配置。
-- `validation/<chip>/`（计划）：实际环境、测试矩阵及证据。
+- `hx28002x_attach_debug_base/config/`：现有芯片工程配置；独立 Attach 配置将在此新增。
+- `hx28002x_attach_debug_base/debug/`（计划）：该芯片实际环境、测试矩阵及证据。
 
-HX280025 Haawking IDE 工程由用户单独创建；共用工具使用该工程生成的 ELF、MAP、反汇编文件。IDE 工程可以在工具子目录或外部工作区，实际路径以用户提供的为准。
+HX280025 Haawking IDE 工程已由用户创建于 `hx28002x_attach_debug_base/`。该工程保存芯片专用源码、配置与验证记录；共用文档和脚本保存在工程外，共用工具使用工程生成的 ELF、MAP、反汇编文件。后续其他芯片工程按相同方式独立加入。
 
 不修改 IDE 配置，使用 PowerShell、独立 `.cfg` 和 GDB 完成后续 Attach。首次烧写与 Attach 分开；现场采集不复位、不下载、不擦除 Flash。
 

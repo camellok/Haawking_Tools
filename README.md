@@ -10,7 +10,7 @@
 
 | 工具 | 用途 | 适用产品 / 环境 | 使用说明 |
 | --- | --- | --- | --- |
-| hx2000_attach_debug_test | Attach 现场调试共用文档与采集工具（设计阶段） | HX2000；首个验证目标 HX280025，板上结果 UNKNOWN | [使用说明](tools/hx2000_attach_debug_test/README.md) |
+| hx2000_attach_debug | Attach 现场调试共用文档与采集工具（设计阶段） | HX2000；首个验证目标 HX280025，板上结果 UNKNOWN | [使用说明](tools/hx2000_attach_debug/README.md) |
 
 ## 目录结构
 
