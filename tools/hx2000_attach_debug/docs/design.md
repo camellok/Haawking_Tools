@@ -1,7 +1,7 @@
 # HX2000 Attach Debug 测试工具设计
 
 日期：2026-10-23
-状态：设计草案；尚未实现采集脚本，尚未完成板上验证。
+状态：用户已认可方案并确认 IDE 2.3.17；代码与脚本已实施，离线验证见芯片工程 debug/offline_verification.md，板上验证尚未完成。
 
 ## 范围与分工
 
@@ -68,14 +68,14 @@ hx2000_attach_debug/
 - 原厂 `common/crt.S` 设置 `mtvec`、GP、SP，调用 `_init` 和 `main`，其 `trap_entry` 为死循环。
 - Flash 链接脚本为 `HXS320F280025C_EDD_link_FLASH.ld`，依赖 `Peripheral.ld` 和 `BootROM.ld`。原厂启动代码、链接脚本和底层初始化优先复用，不凭空重写。
 - 参考布局：栈 RAM 为 `[0x00000000, 0x00001000)`；RAMLS4TO7 为 `[0x00010000, 0x00018000)`；RAMGS0 为 `[0x00018000, 0x0001A000)`。实际 dump 必须按用户工程的 ELF/MAP 确认。
-- 本机已查到 `D:/Haawking-IDE-2.3.18/haawking-tools/compiler/haawking-elf-gcc/bin/haawking-elf-gcc.exe`，版本 12.2.0；同目录 `haawking-elf-gdb.exe` 为 12.1。
-- 厂商 OpenOCD 位于 `D:/Haawking-IDE-2.3.18/haawking-tools/openocd/bin/openocd.exe`。沙箱运行 `--version` 出现 Win32 error 5，版本尚未确认。
+- 用户确认 IDE 为 `D:/Haawking-IDE-2.3.17`；实际编译器为其 `Haawking-RISCV-LLVM/bin/riscv32-haawking-elf-gcc.exe`（LLVM 13.0.1 / 10104 Beta1）。实际 GDB 使用其 GCC 目录版本 12.1。
+- 厂商 OpenOCD 为 `D:/Haawking-IDE-2.3.17/haawking-tools/openocd/bin/openocd.exe`，已查询版本 V2.5.32，并通过不执行 init 的配置解析检查。
 - 参考配置为 CMSIS-DAP、JTAG、ID `0x35c03`；实际 Probe、transport、板卡和芯片版本仍需确认。
 - 工程 `.launch` 包含 `monitor reset init`，启用了下载，不用于 Attach，也不修改它。
 - 工程 OpenOCD 配置使用 SRAM 工作区并启用 Flash programming，不能原样作为现场采集配置。
 - SDK 存在 `SysCtl_getResetCause()` 与 RESC 定义；仍需核实调试复位覆盖范围及读取副作用。
 
-旧模板工具前缀为 `riscv32-haawking-elf-`，与本机 2.3.18 的文件名不同。以用户实际工程使用的工具链、ISA、ABI 为准，不因文件名类似就认定兼容。
+已核实 2.3.17 内的 `riscv32-haawking-elf-` 前缀对应厂商 LLVM，配合其 GCC sysroot/链接器完成三个模式构建；调试器单独选择可运行的 GDB 12.1，不按编译器前缀猜测。
 
 ## 测试固件要求
 
@@ -117,7 +117,7 @@ PowerShell 通过参数选择厂商 OpenOCD、独立 `.cfg`、GDB、ELF 和输�
 
 ## 下一步
 
-基于已提供工程连续完成源码集成、共享脚本、芯片专用配置、文档和离线检查。固件编译以该工程实际工具链为准；当前尚无生成的 Debug/makefile 或 ELF，需要核实实际 IDE 的工具链映射。实验环境确认后再进行板上首次烧写和 Attach；没有硬件证据的验收项保持 UNKNOWN。
+基于已提供工程连续完成源码集成、共享脚本、芯片专用配置、文档和离线检查。固件编译以该工程实际工具链为准；已完成三个模式的独立离线编译，产物位于 offline_build；实际 IDE 界面构建尚未执行。实验环境确认后再进行板上首次烧写和 Attach；没有硬件证据的验收项保持 UNKNOWN。
 
 ## 本轮实施约定与待确认条件
 
@@ -128,3 +128,8 @@ PowerShell 通过参数选择厂商 OpenOCD、独立 `.cfg`、GDB、ELF 和输�
 5. 共用脚本不包含芯片硬编码，不自动下载、复位、运行、单步、解锁或关闭目标电源；个别 CSR 失败继续保存其他证据。
 6. 所有硬件动作只针对确认的独立实验板及测试固件。实际 Probe、JTAG/cJTAG、供电方式、芯片版本与 IDE 安装路径是环境信息；未确认前不接触目标硬件。
 7. 本轮先完成能够离线验证的交付。确认方案后，常规代码组织、错误修复和检查由 Codex 连续完成；只有影响既有约束或需要缺失的硬件条件时再提出问题。
+
+
+## 实施补充
+
+GDB 12.1 本机版本无 Python，采用逐条 -ex 采集；stack_dump.gdb 独立检查内存边界。实际 GDB 使用确认 IDE 的 GCC 目录版本。共享脚本/文档在外层，芯片 cfg、内存布局与结果在 hx28002x_attach_debug_base 内。实施记录见 implementation_plan.md。

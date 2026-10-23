@@ -1,0 +1,7 @@
+# Local builds and captured target data. Source/IDE project settings remain trackable.
+Debug/
+Release/
+offline_build/
+captures/
+*.log
+*.stackdump

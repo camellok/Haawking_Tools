@@ -1,0 +1,3 @@
+# Server logs may include target state; retain locally for each experiment.
+*.log
+captures/
