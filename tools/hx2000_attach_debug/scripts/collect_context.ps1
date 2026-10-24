@@ -25,7 +25,7 @@ foreach ($region in $profile.RamRegions) {
         $region.End -le $region.Start -or $region.End -gt 0x100000000L) { throw 'Invalid RAM region.' }
 }
 if (-not $OutputRoot) { $OutputRoot = Join-Path $project 'captures' }
-$output = Join-Path ([System.IO.Path]::GetFullPath($OutputRoot)) ((Get-Date -Format 'yyyyMMdd_HHmmss') + '_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
+$output = Join-Path ($ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)) ((Get-Date -Format 'yyyyMMdd_HHmmss') + '_' + [guid]::NewGuid().ToString('N').Substring(0, 8))
 $commands = @('set pagination off', 'set confirm on', 'set logging file crash_context.txt',
     'set logging overwrite off', 'set logging enabled on', "target remote 127.0.0.1:$GdbPort")
 $commands += @(Get-Content -LiteralPath (Join-Path $PSScriptRoot 'attach.gdb') |
