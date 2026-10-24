@@ -26,7 +26,7 @@
 - PASS：厂商 OpenOCD V2.5.32 解析独立 cfg 后直接 shutdown 成功；该检查不执行 init，不代表 Probe 初始化或连接无复位已验证。
 - PASS：本机 GDB 12.1 的 ELF 夹具验证了 dump 上界裁剪（期望/实际 8 字节）、SP 等于排他上界时跳过、未对齐时跳过，以及含空格的 source 路径。夹具读取 ELF 中代码字节，不是芯片 SRAM 实测。
 - PASS：已确认 GDB 无 Python；独立 -ex 的失败不会阻止后续 -ex。修正了该 GDB 的 source 文件名语法：路径直接作为命令余下部分传递，不在 source 参数外添加会被当作文件名的引号。
-- PASS：Attach 命令清单无下载、复位、继续、单步、目标函数调用。cfg 无 Flash bank、SRAM 工作区或解锁动作。
+- PASS：Attach 命令清单无下载、复位、继续、单步、目标函数调用。初版 cfg 无 Flash bank、SRAM 工作区或解锁动作；2026-10-24 因厂商 examine 的空指针依赖补入 bank 元数据，见 openocd_startup_diagnostics.md。
 - PASS：原 `.cproject`、`.project`、`.haawking`、`.launch`、`config/haawking.cfg`、`crt.S` 与 Flash 链接脚本的 SHA256 保持不变。
 
 ## 未完成的板上验收

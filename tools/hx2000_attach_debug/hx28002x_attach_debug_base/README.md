@@ -37,3 +37,5 @@
 - [实际环境](validation/environment.md)、[验证结果](validation/test_results.md)。
 
 先在 IDE 首次烧写选定模式并让程序运行，保持供电，再从命令行 Attach。禁止在采集期间重新烧写、复位、解锁、单步或运行。
+
+厂商 OpenOCD V2.5.32 的 examine 阶段依赖 Flash bank 元数据，独立 cfg 已保留原厂描述并禁用 GDB 编程与内存映射；详见 [启动崩溃定位](validation/openocd_startup_diagnostics.md)。声明 bank 不执行擦写。

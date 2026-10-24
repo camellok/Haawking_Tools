@@ -25,4 +25,4 @@ monitor reg sp
 
 正常首次烧写准备阶段独立进行，不把这些操作放进 Attach 启动、gdb-attach、采集或退出脚本。TAP 链路初始化不应直接等同于 CPU reset，也不能仅凭其名字断言不会影响目标；实际接线和芯片行为需实测。
 
-新增 cfg 不声明 Flash bank，不设置 SRAM work area，禁用 GDB Flash programming，显式将 gdb-attach 设为 halt、gdb-detach 设为空。关闭 server 及驱动退出行为仍需在独立实验板验证。
+HX280025 的厂商 V2.5.32 在 RISC-V examine 阶段依赖 Flash bank 元数据，缺失时存在空指针访问。独立 cfg 因此保留原厂两个 bank 描述；声明 bank 不等于擦除、写入或下载。配置继续禁用 GDB Flash programming，并禁用 GDB memory map，避免连接时由该请求触发 Flash auto-probe；不设置 SRAM work area，不执行解锁。gdb-attach 显式为 halt，gdb-detach 为空。关闭 server、驱动初始化及退出行为仍需在独立实验板验证。
