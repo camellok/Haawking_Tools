@@ -1,7 +1,7 @@
 # HX2000 Attach Debug 测试工具设计
 
 日期：2026-10-23
-状态：用户已认可方案并确认 IDE 2.3.17；代码与脚本已实施，离线验证见芯片工程 debug/offline_verification.md，板上验证尚未完成。
+状态：用户已认可方案并确认 IDE 2.3.17；代码与脚本已实施，离线验证见芯片工程 validation/offline_verification.md，板上验证尚未完成。
 
 ## 范围与分工
 
@@ -46,7 +46,7 @@ hx2000_attach_debug/
       haawking.cfg            # 现有 IDE 配置，保持不动
       attach_only.cfg         # 芯片专用 Attach 配置
       attach_target.psd1      # 芯片内存边界及采集配置
-    debug/
+    validation/
       environment.md
       test_results.md
     .cproject                 # 既有 IDE 工程

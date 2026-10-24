@@ -34,6 +34,6 @@
 
 - `config/attach_only.cfg`：新增的独立 Attach 配置，未作板上认证。
 - `config/attach_target.psd1`：芯片内存边界；采集前核对实际 ELF/MAP。
-- [实际环境](debug/environment.md)、[验证结果](debug/test_results.md)。
+- [实际环境](validation/environment.md)、[验证结果](validation/test_results.md)。
 
 先在 IDE 首次烧写选定模式并让程序运行，保持供电，再从命令行 Attach。禁止在采集期间重新烧写、复位、解锁、单步或运行。

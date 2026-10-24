@@ -27,7 +27,7 @@
 - [共用调试流程与限制](docs/attach_debug.md)
 - [GDB 命令](docs/gdb_commands.md)、[OpenOCD 命令与禁止操作](docs/openocd_commands.md)
 - [HX28002x 实验工程](hx28002x_attach_debug_base/README.md)
-- [芯片验证矩阵](hx28002x_attach_debug_base/debug/test_results.md)
+- [芯片验证矩阵](hx28002x_attach_debug_base/validation/test_results.md)
 - [设计](docs/design.md)、[实施记录](docs/implementation_plan.md)
 
 每次采集保存 ELF SHA256、命令清单、日志与内存文件，不能把部分读取成功作为完整验收。共享脚本无芯片地址；新增芯片时提供自己的配置和边界，逐型号验证。

@@ -1,0 +1,147 @@
+{
+  "date": "2026-10-23",
+  "ide": "D:\\Haawking-IDE-2.3.17",
+  "hardware_connected": false,
+  "build": {
+    "0": {
+      "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\offline_build\\mode_0\\hx28002x_attach_debug_base.elf",
+      "sha256": "64ecdd895a8e8ec3ab1d2574b465c3ed93abc4192a3d6af45501d539c5d47dd7",
+      "bytes": 143156,
+      "trap_no_stack": true,
+      "required_symbols": [
+        "faultTrapEntry",
+        "faultTrapLoop",
+        "g_trap_frame",
+        "g_saved_mcause",
+        "g_saved_mepc",
+        "g_saved_mtval",
+        "g_saved_mstatus",
+        "g_trap_entered",
+        "g_test_mode",
+        "g_attach_magic",
+        "g_runtime_counter",
+        "g_fault_marker",
+        "g_attach_build_id",
+        "g_unexpected_return"
+      ]
+    },
+    "1": {
+      "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\offline_build\\mode_1\\hx28002x_attach_debug_base.elf",
+      "sha256": "e9b1608e39563415055edb17d5f95487066f3d482d52c624fa0902d27f2940ae",
+      "bytes": 145260,
+      "trap_no_stack": true,
+      "required_symbols": [
+        "faultTrapEntry",
+        "faultTrapLoop",
+        "g_trap_frame",
+        "g_saved_mcause",
+        "g_saved_mepc",
+        "g_saved_mtval",
+        "g_saved_mstatus",
+        "g_trap_entered",
+        "g_test_mode",
+        "g_attach_magic",
+        "g_runtime_counter",
+        "g_fault_marker",
+        "g_attach_build_id",
+        "g_unexpected_return",
+        "faultTestLevel1",
+        "faultTestLevel2",
+        "faultTestLevel3",
+        "triggerFault"
+      ]
+    },
+    "2": {
+      "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\offline_build\\mode_2\\hx28002x_attach_debug_base.elf",
+      "sha256": "a49960014949738afb5617c45b562d940f26cfcafebbd29ddec9b7c9acf762db",
+      "bytes": 145352,
+      "trap_no_stack": true,
+      "required_symbols": [
+        "faultTrapEntry",
+        "faultTrapLoop",
+        "g_trap_frame",
+        "g_saved_mcause",
+        "g_saved_mepc",
+        "g_saved_mtval",
+        "g_saved_mstatus",
+        "g_trap_entered",
+        "g_test_mode",
+        "g_attach_magic",
+        "g_runtime_counter",
+        "g_fault_marker",
+        "g_attach_build_id",
+        "g_unexpected_return",
+        "faultTestLevel1",
+        "faultTestLevel2",
+        "faultTestLevel3",
+        "triggerFault",
+        "fault_illegal_instruction"
+      ]
+    },
+    "protected_files_unchanged": [
+      ".cproject",
+      ".project",
+      ".haawking",
+      "hx28002x_attach_debug_base.launch",
+      "config/haawking.cfg",
+      "haawking-drivers/haawking-dsc280025_edd-board/common/crt.S",
+      "haawking-drivers/ldscripts/HXS320F280025C_EDD_link_FLASH.ld"
+    ],
+    "flags": [
+      "-march=rv32imfc_xhaawkaa1p0_xhaawkab1p0_xhaawkac1p0",
+      "-mabi=ilp32f",
+      "-mcmodel=medlow",
+      "-mno-save-restore",
+      "-menable-experimental-extensions",
+      "--target=riscv32-unknown-elf",
+      "--sysroot=D:\\Haawking-IDE-2.3.17\\haawking-tools\\compiler\\haawking-elf-gcc\\riscv32-unknown-elf",
+      "--gcc-toolchain=D:\\Haawking-IDE-2.3.17\\haawking-tools\\compiler\\haawking-elf-gcc",
+      "-O0",
+      "-g3",
+      "-gdwarf-3",
+      "-ffunction-sections",
+      "-fdata-sections",
+      "-fno-omit-frame-pointer",
+      "-fno-optimize-sibling-calls",
+      "-D__RUNNING_IN_FLASH_",
+      "-DDSC280025C_EDD",
+      "-DDEBUG",
+      "-DHAL_DRIVERLIB",
+      "-ID:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\haawking-drivers\\haawking-dsc280025_edd-board\\common",
+      "-ID:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\haawking-drivers\\haawking-dsc280025_edd-board",
+      "-ID:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\device",
+      "-ID:\\ApplicationNotes_Release\\Haawking_Tools\\tools\\hx2000_attach_debug\\hx28002x_attach_debug_base\\src"
+    ]
+  },
+  "scripts": {
+    "clamp": {
+      "expected_bytes": 8,
+      "actual_bytes": 8,
+      "returncode": 0
+    },
+    "upper_bound": {
+      "expected_bytes": 0,
+      "actual_bytes": 0,
+      "returncode": 0
+    },
+    "unaligned": {
+      "expected_bytes": 0,
+      "actual_bytes": 0,
+      "returncode": 0
+    },
+    "call_chain_mode_1": "PASS",
+    "trap_mode_1": {
+      "instruction_count": 64,
+      "no_sp_writes": true,
+      "no_sp_relative_memory": true
+    },
+    "call_chain_mode_2": "PASS",
+    "trap_mode_2": {
+      "instruction_count": 64,
+      "no_sp_writes": true,
+      "no_sp_relative_memory": true
+    },
+    "attach_command_audit": "PASS",
+    "hardware_connection": "NONE"
+  }
+}

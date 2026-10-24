@@ -1,6 +1,6 @@
 # OpenOCD 现场命令与禁止操作
 
-必须使用已核实的厂商版本和芯片专用 cfg。当前环境检查结果见芯片工程 `debug/environment.md`。
+必须使用已核实的厂商版本和芯片专用 cfg。当前环境检查结果见芯片工程 `validation/environment.md`。
 
 ```gdb
 monitor halt
