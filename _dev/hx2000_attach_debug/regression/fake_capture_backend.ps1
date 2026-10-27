@@ -1,0 +1,86 @@
+param([string]$Kind, [string]$Scenario, [int]$GdbPort = 0, [int]$TclPort = 0)
+$ErrorActionPreference = 'Stop'
+if ($Kind -eq 'OpenOcdVersion') {
+    if ($Scenario -eq 'unsupported') { [Console]::Out.WriteLine('Open On-Chip Debugger V9.9.9') }
+    else { [Console]::Out.WriteLine('Open On-Chip Debugger V2.5.32') }
+    exit 0
+}
+if ($Kind -eq 'GdbVersion') { [Console]::Out.WriteLine('GNU gdb (fixture) 12.1'); exit 0 }
+if ($Kind -eq 'OpenOcd') {
+    $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $TclPort)
+    $listener.Start()
+    [Console]::Error.WriteLine(('Info : Listening on port {0} for gdb connections' -f $GdbPort))
+    try {
+        while ($true) {
+            if ($listener.Pending()) {
+                $client = $listener.AcceptTcpClient()
+                try {
+                    $client.ReceiveTimeout = 500
+                    $buffer = New-Object byte[] 64
+                    $request = ''
+                    while ($request.IndexOf([char]26) -lt 0) {
+                        $count = $client.GetStream().Read($buffer, 0, $buffer.Length)
+                        if ($count -eq 0) { break }
+                        $request += [Text.Encoding]::ASCII.GetString($buffer, 0, $count)
+                    }
+                    if ($request -eq ('shutdown' + [char]26) -and $Scenario -ne 'cleanup_failure') { break }
+                } finally { $client.Close() }
+            }
+            Start-Sleep -Milliseconds 10
+        }
+    } finally { $listener.Stop() }
+    exit 0
+}
+if ($Kind -ne 'Gdb') { throw 'Unknown fake backend kind.' }
+$names = @('zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5','a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6',
+    'pc','mstatus','mie','mtvec','mepc','mcause','mtval','mip')
+$memoryRequests = 0
+while ($null -ne ($line = [Console]::ReadLine())) {
+    if ($line -notmatch '^(\d+)(-.+)$') { throw 'Malformed MI request.' }
+    $token = $Matches[1]
+    $command = $Matches[2]
+    if ($command -eq '-gdb-exit') { [Console]::Out.WriteLine($token + '^exit'); break }
+    if ($command -eq '-interpreter-exec console "monitor targets"') {
+        $targetState = if ($Scenario -eq 'not_halted') { 'running' } else { 'halted' }
+        [Console]::Out.WriteLine('~"    0* riscv.cpu riscv little riscv.cpu ' + $targetState + '\n"')
+    }
+    if ($command -eq '-data-list-register-names') {
+        [Console]::Out.WriteLine($token + '^done,register-names=["' + ($names -join '","') + '"]')
+        continue
+    }
+    if ($command -match '^-data-list-register-values x ([0-9]+)$') {
+        $index = [int]$Matches[1]
+        if ($Scenario -eq 'partial' -and $index -eq 38) { [Console]::Out.WriteLine($token + '^error,msg="CSR unavailable"'); continue }
+        $value = [uint32]$index
+        if ($index -eq 32) { $value = 0x600058 }
+        if ($index -eq 2) { $value = 0x800 }
+        [Console]::Out.WriteLine($token + '^done,register-values=[{number="' + $index + '",value="0x' + $value.ToString('x') + '"}]')
+        continue
+    }
+    if ($command -match '^-data-read-memory-bytes 0x([0-9a-fA-F]+) ([0-9]+)$') {
+        $start = [Convert]::ToInt64($Matches[1], 16)
+        $length = [int]$Matches[2]
+        $memoryRequests++
+        if ($Scenario -eq 'stall' -and $memoryRequests -eq 2) {
+            while ($true) {
+                [Console]::Out.WriteLine('~"backend still waiting\n"')
+                [Console]::Error.WriteLine('repeated error without new data')
+                Start-Sleep -Milliseconds 100
+            }
+        }
+        if ($Scenario -eq 'crash' -and $memoryRequests -eq 2) { [Console]::Error.WriteLine('simulated native crash'); exit 23 }
+        if ($Scenario -eq 'partial' -and $start -eq 0x10000) { [Console]::Out.WriteLine($token + '^error,msg="protected block"'); continue }
+        if ($Scenario -eq 'flood' -and $memoryRequests -eq 1) {
+            foreach ($i in 1..1600) {
+                [Console]::Out.WriteLine('~"' + ('x' * 160) + '\n"')
+                [Console]::Error.WriteLine('err_' + ('y' * 160))
+            }
+        }
+        $hex = New-Object Text.StringBuilder
+        $returned = if ($Scenario -eq 'malformed' -and $memoryRequests -eq 2) { 4 } else { $length }
+        for ($i = 0; $i -lt $returned; $i++) { $null = $hex.Append((($start + $i) % 256).ToString('x2')) }
+        [Console]::Out.WriteLine($token + ('^done,memory=[{{begin="0x{0:x}",offset="0x0",end="0x{1:x}",contents="{2}"}}]' -f $start, ($start + $length), $hex.ToString()))
+        continue
+    }
+    [Console]::Out.WriteLine($token + '^done')
+}

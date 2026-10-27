@@ -1,0 +1,3 @@
+# Catalog fingerprints are byte-based; preserve the maintained line endings.
+*.cfg text eol=lf
+*.psd1 text eol=lf

@@ -15,4 +15,4 @@ set ATTACH_SPEED_KHZ 1000
 
 采集入口在主机侧将这些内容解析为数据，再将受支持的参数交给已知模板。用户文件不会直接交给 OpenOCD 执行。不能把 IDE 下载 cfg 或整个 attach.cfg 复制到这里当作用户配置；需要新的芯片范围、Probe 驱动或执行流程时由维护者增加并验证模板。
 
-加载器将在第 2 步实现。目前这些文件定义配置契约，尚无可运行的新 capture.ps1。
+加载器已实现。使用 `capture.ps1 -Config .\configs\user\customer_board.cfg`；加 `-PrepareOnly` 可检查配置和工具路径，不连接硬件。

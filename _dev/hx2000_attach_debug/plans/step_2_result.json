@@ -1,0 +1,276 @@
+{
+  "Step": 2,
+  "ImplementationComplete": true,
+  "HardwareAccess": false,
+  "BoardQualification": "NotVerified",
+  "NextStep": 3,
+  "PowerShell51": {
+    "Pass": true,
+    "PowerShell": "5.1.19041.6456",
+    "HardwareAccess": false,
+    "Backend": "isolated mock processes",
+    "DefaultTimeoutProbeOnly": false,
+    "Cases": [
+      {
+        "Scenario": "complete",
+        "ExitCode": 0,
+        "ReadBytes": 45056,
+        "DurationMs": 6280,
+        "UiUpdates": 10,
+        "Pass": true
+      },
+      {
+        "Scenario": "hx2800137",
+        "ExitCode": 0,
+        "ReadBytes": 32768,
+        "DurationMs": 5335,
+        "UiUpdates": 10,
+        "Pass": true
+      },
+      {
+        "Scenario": "user_config",
+        "ExitCode": 0,
+        "ReadBytes": 32768,
+        "DurationMs": 5381,
+        "UiUpdates": 10,
+        "Pass": true
+      },
+      {
+        "Scenario": "partial",
+        "ExitCode": 1,
+        "ReadBytes": 44032,
+        "DurationMs": 6231,
+        "UiUpdates": 10,
+        "Pass": true
+      },
+      {
+        "Scenario": "malformed",
+        "ExitCode": 1,
+        "ReadBytes": 44032,
+        "DurationMs": 7596,
+        "UiUpdates": 11,
+        "Pass": true
+      },
+      {
+        "Scenario": "stall",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 9149,
+        "UiUpdates": 13,
+        "Pass": true
+      },
+      {
+        "Scenario": "crash",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 3754,
+        "UiUpdates": 8,
+        "Pass": true
+      },
+      {
+        "Scenario": "not_halted",
+        "ExitCode": 2,
+        "ReadBytes": 0,
+        "DurationMs": 2003,
+        "UiUpdates": 4,
+        "Pass": true
+      },
+      {
+        "Scenario": "flood",
+        "ExitCode": 0,
+        "ReadBytes": 45056,
+        "DurationMs": 9242,
+        "UiUpdates": 13,
+        "Pass": true
+      },
+      {
+        "Scenario": "cleanup_failure",
+        "ExitCode": 2,
+        "ReadBytes": 45056,
+        "DurationMs": 8934,
+        "UiUpdates": 13,
+        "Pass": true
+      },
+      {
+        "Scenario": "unsupported",
+        "ExitCode": 2,
+        "ReadBytes": 0,
+        "DurationMs": 844,
+        "UiUpdates": 2,
+        "Pass": true
+      },
+      {
+        "Scenario": "unverified",
+        "ExitCode": 1,
+        "ReadBytes": 45056,
+        "DurationMs": 6665,
+        "UiUpdates": 11,
+        "Pass": true
+      },
+      {
+        "Scenario": "output_failure",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 3012,
+        "UiUpdates": 5,
+        "Pass": true
+      },
+      {
+        "Scenario": "configuration_and_preflight",
+        "Pass": true,
+        "RejectedUnsafeTcl": true,
+        "TemplateIntegrity": true,
+        "ExistingOutputPreserved": true,
+        "ProcessesStarted": 0
+      }
+    ]
+  },
+  "PowerShell7": {
+    "Pass": true,
+    "PowerShell": "7.6.5",
+    "HardwareAccess": false,
+    "Backend": "isolated mock processes",
+    "DefaultTimeoutProbeOnly": false,
+    "Cases": [
+      {
+        "Scenario": "complete",
+        "ExitCode": 0,
+        "ReadBytes": 45056,
+        "DurationMs": 10208,
+        "UiUpdates": 13,
+        "Pass": true
+      },
+      {
+        "Scenario": "hx2800137",
+        "ExitCode": 0,
+        "ReadBytes": 32768,
+        "DurationMs": 7936,
+        "UiUpdates": 12,
+        "Pass": true
+      },
+      {
+        "Scenario": "user_config",
+        "ExitCode": 0,
+        "ReadBytes": 32768,
+        "DurationMs": 7757,
+        "UiUpdates": 11,
+        "Pass": true
+      },
+      {
+        "Scenario": "partial",
+        "ExitCode": 1,
+        "ReadBytes": 44032,
+        "DurationMs": 7270,
+        "UiUpdates": 11,
+        "Pass": true
+      },
+      {
+        "Scenario": "malformed",
+        "ExitCode": 1,
+        "ReadBytes": 44032,
+        "DurationMs": 7994,
+        "UiUpdates": 12,
+        "Pass": true
+      },
+      {
+        "Scenario": "stall",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 9894,
+        "UiUpdates": 13,
+        "Pass": true
+      },
+      {
+        "Scenario": "crash",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 5106,
+        "UiUpdates": 8,
+        "Pass": true
+      },
+      {
+        "Scenario": "not_halted",
+        "ExitCode": 2,
+        "ReadBytes": 0,
+        "DurationMs": 2434,
+        "UiUpdates": 4,
+        "Pass": true
+      },
+      {
+        "Scenario": "flood",
+        "ExitCode": 0,
+        "ReadBytes": 45056,
+        "DurationMs": 8549,
+        "UiUpdates": 12,
+        "Pass": true
+      },
+      {
+        "Scenario": "cleanup_failure",
+        "ExitCode": 2,
+        "ReadBytes": 45056,
+        "DurationMs": 8819,
+        "UiUpdates": 12,
+        "Pass": true
+      },
+      {
+        "Scenario": "unsupported",
+        "ExitCode": 2,
+        "ReadBytes": 0,
+        "DurationMs": 787,
+        "UiUpdates": 2,
+        "Pass": true
+      },
+      {
+        "Scenario": "unverified",
+        "ExitCode": 1,
+        "ReadBytes": 45056,
+        "DurationMs": 6539,
+        "UiUpdates": 10,
+        "Pass": true
+      },
+      {
+        "Scenario": "output_failure",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 4079,
+        "UiUpdates": 5,
+        "Pass": true
+      },
+      {
+        "Scenario": "configuration_and_preflight",
+        "Pass": true,
+        "RejectedUnsafeTcl": true,
+        "TemplateIntegrity": true,
+        "ExistingOutputPreserved": true,
+        "ProcessesStarted": 0
+      }
+    ]
+  },
+  "DefaultTimeout": {
+    "Pass": true,
+    "PowerShell": "5.1.19041.6456",
+    "HardwareAccess": false,
+    "Backend": "isolated mock processes",
+    "DefaultTimeoutProbeOnly": true,
+    "Cases": [
+      {
+        "Scenario": "stall",
+        "ExitCode": 2,
+        "ReadBytes": 1024,
+        "DurationMs": 131039,
+        "UiUpdates": 132,
+        "Pass": true
+      }
+    ]
+  },
+  "NativeMi": {
+    "Pass": true,
+    "HardwareAccess": false,
+    "NativeGdb": "D:\\Haawking-IDE-2.3.17\\haawking-tools\\compiler\\haawking-elf-gcc\\bin\\haawking-elf-gdb.exe",
+    "Pc": "0x00600058",
+    "Sp": "0x00012FD0",
+    "BytesMatched": 1024,
+    "CleanupComplete": true,
+    "PowerShell": "5.1.19041.6456"
+  }
+}

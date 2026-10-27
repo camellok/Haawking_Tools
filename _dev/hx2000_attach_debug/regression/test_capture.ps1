@@ -1,0 +1,150 @@
+[CmdletBinding()]
+param([Parameter(Mandatory)][string]$OutputRoot, [switch]$DefaultTimeoutProbeOnly)
+$ErrorActionPreference = 'Stop'
+$repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
+$OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+if (Test-Path -LiteralPath $OutputRoot) { throw 'Use a new regression output directory.' }
+$null = New-Item -ItemType Directory -Path $OutputRoot
+$tool = Join-Path $OutputRoot 'tool with spaces'
+$null = New-Item -ItemType Directory -Path $tool
+foreach ($folder in @('scripts','configs')) { Copy-Item -LiteralPath (Join-Path $repo ('tools/hx2000_attach_debug/' + $folder)) -Destination $tool -Recurse }
+# Certification is simulated ONLY in this disposable fake-backend copy.
+foreach ($chip in @('hx2800137','hx280025')) {
+    $file = Join-Path $tool ('configs/templates/' + $chip + '/capture.psd1')
+    $text = [IO.File]::ReadAllText($file).Replace('ExitHaltVerified = $false','ExitHaltVerified = $true')
+    [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding($false)))
+}
+$catalogFile = Join-Path $tool 'configs/templates/catalog.json'
+$catalog = Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json
+foreach ($entry in $catalog.Templates) { $entry.ProfileSha256 = (Get-FileHash -LiteralPath (Join-Path $tool ('configs/templates/' + $entry.Directory + '/capture.psd1'))).Hash.ToLowerInvariant() }
+$catalog | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $catalogFile -Encoding UTF8
+$fakeIde = Join-Path $OutputRoot 'fake IDE root'
+foreach ($rel in @('haawking-tools/openocd/bin/openocd.exe','haawking-tools/compiler/haawking-elf-gcc/bin/haawking-elf-gdb.exe')) {
+    $path = Join-Path $fakeIde $rel
+    $null = New-Item -ItemType Directory -Path (Split-Path $path -Parent) -Force
+    [IO.File]::WriteAllBytes($path, (New-Object byte[] 0))
+}
+$fake = Join-Path $OutputRoot 'fake backend.ps1'
+Copy-Item -LiteralPath (Join-Path $PSScriptRoot 'fake_capture_backend.ps1') -Destination $fake
+$shell = Join-Path $PSHOME 'powershell.exe'
+if (-not (Test-Path -LiteralPath $shell)) { $shell = Join-Path $PSHOME 'pwsh.exe' }
+$oldIde = $env:HAAWKING_IDE_ROOT
+$env:HAAWKING_IDE_ROOT = $fakeIde
+$module = Import-Module (Join-Path $tool 'scripts/internal/capture_support.psm1') -Force -PassThru
+$state = @{ Scenario='complete'; Calls=(New-Object 'System.Collections.Generic.List[string]') }
+$factory = {
+    param($Kind, $FileName, $Arguments)
+    $state.Calls.Add($Kind)
+    $gdbPort = 0; $tclPort = 0
+    foreach ($arg in $Arguments) {
+        if ($arg -match '^gdb_port ([0-9]+)$') { $gdbPort = [int]$Matches[1] }
+        if ($arg -match '^tcl_port ([0-9]+)$') { $tclPort = [int]$Matches[1] }
+    }
+    return [pscustomobject]@{ FileName=$shell; Arguments=@('-NoLogo','-NoProfile','-NonInteractive','-File',$fake,
+        '-Kind',$Kind,'-Scenario',$state.Scenario,'-GdbPort',[string]$gdbPort,'-TclPort',[string]$tclPort) }
+}.GetNewClosure()
+& $module { param($Factory) $script:HxProcessFactory = $Factory } $factory
+$results = New-Object 'System.Collections.Generic.List[object]'
+$config = Join-Path $tool 'configs/templates/hx280025/attach.cfg'
+$userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
+[IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
+$writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
+try {
+    $scenarios = if ($DefaultTimeoutProbeOnly) { @('stall') } else { @('complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    foreach ($scenario in $scenarios) {
+        $state.Scenario = $scenario
+        $state.Calls.Clear()
+        $out = Join-Path $OutputRoot ('captures/' + $scenario)
+        $clock = [Diagnostics.Stopwatch]::StartNew()
+        $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -eq 'stall') { 1 } else { 8 }
+        $caseConfig = if ($scenario -eq 'hx2800137') { Join-Path $tool 'configs/templates/hx2800137/attach.cfg' } elseif ($scenario -eq 'user_config') { $userConfig } else { $config }
+        if ($scenario -eq 'unverified') {
+            & $module { $script:HxForceUnverifiedForTest = $true }
+            $profilePath = Join-Path $tool 'configs/templates/hx280025/capture.psd1'
+            $profileText = [IO.File]::ReadAllText($profilePath)
+            [IO.File]::WriteAllText($profilePath, $profileText.Replace('ExitHaltVerified = $true','ExitHaltVerified = $false'))
+            $catalog.Templates[1].ProfileSha256 = (Get-FileHash -LiteralPath $profilePath).Hash.ToLowerInvariant()
+            $catalog | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $catalogFile -Encoding UTF8
+        }
+        if ($scenario -eq 'output_failure') {
+            & $module {
+                param($Original)
+                $script:HxOriginalJsonWriter = $Original
+                function script:Write-HxJson([string]$Path, $Value) {
+                    if ($Path.EndsWith('manifest.json') -and $Value.ReadRamBytes -ge 1024) { throw 'Simulated output failure.' }
+                    & $script:HxOriginalJsonWriter $Path $Value
+                }
+            } $writer
+        }
+        try { $result = Invoke-HxCapture -Config $caseConfig -Output $out -NoProgressTimeoutSeconds $limit 6>$null 3>$null }
+        finally {
+            & $module { param($Original) Set-Item -Path Function:script:Write-HxJson -Value $Original } $writer
+            if ($scenario -eq 'unverified') {
+                [IO.File]::WriteAllText($profilePath, $profileText)
+                $catalog.Templates[1].ProfileSha256 = (Get-FileHash -LiteralPath $profilePath).Hash.ToLowerInvariant()
+                $catalog | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $catalogFile -Encoding UTF8
+            }
+        }
+        $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
+        $expectCode = switch ($scenario) { 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
+        if ($scenario -in @('complete','flood','hx2800137','user_config')) {
+            $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
+            if ($result.ReadRamBytes -ne $expectedBytes -or -not $result.CleanupComplete -or -not $result.ExitHoldVerified) { throw 'Incomplete complete-case result.' }
+        }
+        if ($scenario -in @('partial','malformed')) {
+            if ($result.ReadRamBytes -ne 44032 -or @($manifest.MemoryBlocks | Where-Object {$_.Status -eq 'Missing'}).Count -ne 1) { throw 'Missing-block accounting failed.' }
+        }
+        if ($scenario -in @('stall','crash')) {
+            if ($result.ReadRamBytes -ne 1024) { throw 'Partial data was lost.' }
+            $maxMs = if ($DefaultTimeoutProbeOnly) { 132000 } else { 10000 }
+            if ($scenario -eq 'stall' -and $clock.ElapsedMilliseconds -gt $maxMs) { throw 'No-progress path was not bounded.' }
+            if ($DefaultTimeoutProbeOnly -and ($clock.ElapsedMilliseconds -lt 120000 -or $manifest.StatusUpdates -lt 100)) { throw 'Default timeout/UI cadence was not exercised.' }
+        }
+        if ($scenario -eq 'unverified' -and ($result.ExitHoldVerified -or $result.ReadRamBytes -ne 45056)) { throw 'Unverified hardware was marked complete.' }
+        if ($scenario -eq 'output_failure' -and ($result.ReadRamBytes -ne 1024 -or -not $result.CleanupComplete)) { throw 'Output failure lost partial data or left a backend.' }
+        if ($scenario -ne 'output_failure') {
+            $missingBytes=0L
+            foreach($range in $manifest.MissingRanges) { $missingBytes += [long]$range.End - [long]$range.Start }
+            if($missingBytes -ne ($manifest.PlannedRamBytes - $result.ReadRamBytes)) { throw 'Missing range accounting is inconsistent.' }
+        }
+        if ($scenario -eq 'not_halted' -and $manifest.MemoryBlocks.Count -ne 0) { throw 'Memory read without confirmed halt.' }
+        if ($scenario -eq 'unsupported' -and $state.Calls.Contains('OpenOcd')) { throw 'Unsupported version reached target backend.' }
+        foreach ($block in @($manifest.MemoryBlocks | Where-Object {$_.Status -eq 'Read'})) {
+            $path = Join-Path $out $block.File
+            if ((Get-Item -LiteralPath $path).Length -ne $block.Length -or (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -ne $block.Sha256) { throw 'Capture block hash/length mismatch.' }
+        }
+        $results.Add([pscustomobject]@{ Scenario=$scenario; ExitCode=$result.ExitCode; ReadBytes=$result.ReadRamBytes;
+            DurationMs=$clock.ElapsedMilliseconds; UiUpdates=$manifest.StatusUpdates; Pass=$true })
+    }
+    if (-not $DefaultTimeoutProbeOnly) {
+    # Strict config rejection before any process creation.
+    $state.Scenario='complete'; $state.Calls.Clear()
+    $bad = Join-Path $tool 'configs/user/bad.cfg'
+    [IO.File]::WriteAllText($bad, "set ATTACH_TEMPLATE hx280025_edd`nsource evil.cfg`n")
+    $rejected = Invoke-HxCapture -Config $bad -PrepareOnly
+    if ($rejected.ExitCode -ne 2 -or $state.Calls.Count -ne 0) { throw 'Unsafe user config was accepted.' }
+    $good = Join-Path $tool 'configs/user/good.cfg'
+    [IO.File]::WriteAllText($good, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
+    $prepared = Invoke-HxCapture -Config $good -PrepareOnly
+    if ($prepared.ExitCode -ne 0 -or $prepared.Plan.TotalRamBytes -ne 32768 -or $prepared.Plan.SpeedKHz -ne 500 -or $state.Calls.Count -ne 0) { throw 'User config association failed.' }
+    $original = [IO.File]::ReadAllBytes($config)
+    [IO.File]::AppendAllText($config, "`n# changed template`n")
+    $tampered = Invoke-HxCapture -Config $config -PrepareOnly
+    [IO.File]::WriteAllBytes($config, $original)
+    if ($tampered.ExitCode -ne 2 -or $state.Calls.Count -ne 0) { throw 'Template integrity check failed.' }
+    $env:HAAWKING_IDE_ROOT = ''
+    $noIde = Invoke-HxCapture -Config $config -PrepareOnly
+    $env:HAAWKING_IDE_ROOT = $fakeIde
+    if ($noIde.ExitCode -ne 2 -or $state.Calls.Count -ne 0) { throw 'Missing IDE was not rejected.' }
+    $existing = Join-Path $OutputRoot 'captures/complete'
+    $before = (Get-FileHash -LiteralPath (Join-Path $existing 'manifest.json')).Hash
+    $reuse = Invoke-HxCapture -Config $config -Output $existing
+    if ($reuse.ExitCode -ne 2 -or (Get-FileHash -LiteralPath (Join-Path $existing 'manifest.json')).Hash -ne $before -or $state.Calls.Count -ne 0) { throw 'Existing capture was overwritten.' }
+    $results.Add([pscustomobject]@{ Scenario='configuration_and_preflight'; Pass=$true; RejectedUnsafeTcl=$true; TemplateIntegrity=$true; ExistingOutputPreserved=$true; ProcessesStarted=0 })
+    }
+}
+finally { $env:HAAWKING_IDE_ROOT = $oldIde; Remove-Module $module -Force }
+$report = [ordered]@{ Pass=$true; PowerShell=$PSVersionTable.PSVersion.ToString(); HardwareAccess=$false; Backend='isolated mock processes'; DefaultTimeoutProbeOnly=[bool]$DefaultTimeoutProbeOnly; Cases=$results.ToArray() }
+$report | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath (Join-Path $OutputRoot 'result.json') -Encoding UTF8
+$report | ConvertTo-Json -Depth 6
