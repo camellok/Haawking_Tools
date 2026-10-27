@@ -15,7 +15,7 @@
 ## 2. 已确认的产品选择
 
 1. 采集与分析分离，主要入口为 PowerShell。
-2. 现场采集不需要 ELF，只使用随工具提供并验证的预置配置，不直接执行客户 IDE 工程的 cfg。
+2. 现场采集不需要 ELF，使用预置模板或基于模板形成的用户配置，不直接执行客户 IDE 工程的 cfg。
 3. 用户指定配置文件，由配置关联连接方式、型号、SRAM 边界和 CSR 适配，不再要求额外指定型号。
 4. HAAWKING_IDE_ROOT 指向客户实际安装的 IDE 根目录。连接前检查必要的厂商工具及兼容性，不固定为开发机的某个版本。
 5. 一条命令完成检查、连接、Halt、采集和收尾，不让普通用户操作独立的 GDB/OpenOCD 窗口。
@@ -32,7 +32,7 @@
 $env:HAAWKING_IDE_ROOT = 'D:\Haawking-IDE-2.3.17'
 
 # 指定已发布的预置 cfg；不需要 ELF。
-.\scripts\capture.ps1 -Config .\targets\hx280025\attach.cfg
+.\scripts\capture.ps1 -Config .\configs\templates\hx280025\attach.cfg
 
 # 基础分析：不访问目标，不需要 ELF。
 .\scripts\analyze.ps1 -Capture .\capture_001
@@ -55,17 +55,25 @@ Haawking_Tools/
     scripts/
       capture.ps1
       analyze.ps1
-    targets/
-      hx2800137/
-        attach.cfg
-        capture.psd1
-      hx280025/
-        attach.cfg
-        capture.psd1
+    configs/
+      templates/
+        hx2800137/
+          attach.cfg
+          capture.psd1
+        hx280025/
+          attach.cfg
+          capture.psd1
+      user/
+        README.md
+    demos/
+      README.md
+      common/
+        app/
+          demo_app.c
+          demo_app.h
+      hx2800137_attach_demo/
+      hx280025_attach_demo/
     docs/
-  demos/hx2000_attach_debug/
-    hx2800137_attach_demo/
-    hx280025_attach_demo/
   _dev/hx2000_attach_debug/
     plans/
     regression/
@@ -75,9 +83,9 @@ Haawking_Tools/
 
 scripts 内可按实际复杂度增加少量内部模块，不预建通用框架。两个目标配置是适配的组织单位；如 Probe、transport 存在不能同时覆盖的差异，再按实际验证结果提供可辨识的预置变体。
 
-capture.psd1 为建议的芯片描述格式，与对应 attach.cfg 一同随工具发布，含配置标识、型号、CSR 清单、有效 SRAM 区域及必要后端信息。配置输入按已发布配置包识别，不通过搜索任意 Tcl 文本猜测型号，不执行未知客户 cfg。
+capture.psd1 为建议的芯片描述格式，与对应 attach.cfg 一同随工具发布，含配置标识、型号、CSR 清单、有效 SRAM 区域及必要后端信息。配置输入按预置模板及其派生关系识别，不通过搜索任意 Tcl 文本猜测型号，不执行未知客户 cfg。
 
-工具可独立复制发布，删除 demos 和 _dev 后仍完整可用。用户采集文件属于独立用户数据，不放入 _dev，不由开发清理流程删除。原厂工具链不随工具复制发布。
+工具可独立复制发布，移除工具内的 demos 和仓库中的 _dev 后仍完整可用。用户采集文件属于独立用户数据，不放入 _dev，不由开发清理流程删除。原厂工具链不随工具复制发布。
 
 ## 5. 采集过程
 
@@ -164,7 +172,7 @@ manifest 记录格式版本、工具版本、配置标识与摘要、型号、�
 
 ## 10. 演示程序与开发回归
 
-两套演示在原厂对应型号基础工程上建立，可展示正常运行、软件停滞、异常等适用场景。具体演示状态在演示设计阶段选择，不要求复制旧三模式或自定义现场保存方案。
+两套演示共享同一份 common/app 应用代码，型号工程保留原厂对应基础，可展示正常运行、软件停滞、异常等适用场景。具体演示状态在演示设计阶段选择，不要求复制旧三模式或自定义现场保存方案。
 
 演示提供操作者步骤、预期可观察证据和匹配 ELF，用于证明工具可分离使用。客户使用说明以已有固件为场景，不要求先构建或烧写演示。
 
@@ -190,3 +198,7 @@ Agent 回归代码、夹具、临时计划、过程日志和生成物只进入 _
 ## 13. 实施安排
 
 按用户要求，详细阶段、产物、验证与范围限制已集中写入 [实施计划](implementation_plan.md)。先验证 PowerShell 进程管理与厂商离线分析能力，再迁移与扩展；若必须采用 C++ 或改变已确认边界，将先报告证据并重新讨论。
+
+## 目录与演示最新修订
+
+用户已修正分发要求：演示置于正式工具内部 demos，两套型号工程共用同一份应用代码，差异保留原厂基础；HX2800137 空白工程由用户创建提供。配置改为 configs/templates 和 configs/user 两区，取代原 targets 布局。完整归属、迁移和用户 cfg 修改边界见 [目录结构修订](directory_structure.md)，该修订优先于本文旧表述；尚未实际迁移或实现。

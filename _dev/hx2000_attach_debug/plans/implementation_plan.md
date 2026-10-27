@@ -37,17 +37,25 @@ Haawking_Tools/
     scripts/
       capture.ps1
       analyze.ps1
-      <按需要增加少量内部模块>
-    targets/
-      hx2800137/attach.cfg
-      hx2800137/capture.psd1
-      hx280025/attach.cfg
-      hx280025/capture.psd1
+    configs/
+      templates/
+        hx2800137/
+          attach.cfg
+          capture.psd1
+        hx280025/
+          attach.cfg
+          capture.psd1
+      user/
+        README.md
+    demos/
+      README.md
+      common/
+        app/
+          demo_app.c
+          demo_app.h
+      hx2800137_attach_demo/
+      hx280025_attach_demo/
     docs/
-  demos/hx2000_attach_debug/
-    README.md
-    hx2800137_attach_demo/
-    hx280025_attach_demo/
   _dev/hx2000_attach_debug/
     plans/
     regression/
@@ -59,8 +67,8 @@ Haawking_Tools/
 
 ```powershell
 $env:HAAWKING_IDE_ROOT = 'D:\Haawking-IDE-2.3.17'
-.\scripts\capture.ps1 -Config .\targets\hx280025\attach.cfg
-.\scripts\capture.ps1 -Config .\targets\hx280025\attach.cfg -Output .\capture_001
+.\scripts\capture.ps1 -Config .\configs\templates\hx280025\attach.cfg
+.\scripts\capture.ps1 -Config .\configs\templates\hx280025\attach.cfg -Output .\capture_001
 .\scripts\analyze.ps1 -Capture .\capture_001
 .\scripts\analyze.ps1 -Capture .\capture_001 -Elf .\firmware.elf
 .\scripts\analyze.ps1 -Capture .\capture_001 -Elf .\firmware.elf -Variable g_status
@@ -68,7 +76,7 @@ $env:HAAWKING_IDE_ROOT = 'D:\Haawking-IDE-2.3.17'
 
 采集可通过 NoProgressTimeoutSeconds 调整无进展上限，默认 120。默认输出是 PowerShell 当前目录下唯一命名的采集目录；显式 Output 为本次新目录，不覆盖已存在的采集。分析默认输出与原数据分离的分析报告，显式输出同样不覆盖原始证据。
 
-客户只选预置配置，不操作单独的 GDB/OpenOCD 窗口。原有 start_attach_server/collect_context 不再作为重构后的正式入口；迁移时归档到 _dev/legacy，保留历史可追溯性。
+客户选择预置模板或基于模板派生的用户配置，不操作单独的 GDB/OpenOCD 窗口。原有 start_attach_server/collect_context 不再作为重构后的正式入口；迁移时归档到 _dev/legacy，保留历史可追溯性。
 
 ## 4. 阶段一：最小可行性验证
 
@@ -102,11 +110,11 @@ $env:HAAWKING_IDE_ROOT = 'D:\Haawking-IDE-2.3.17'
 
 先盘点 tracked/untracked/ignored 文件，保留用户未提交的 .launch 修改和 stackdump；以明确范围的本地备份与清单记录原路径、内容摘要。原始 captures、server 日志不自动删除，也不混入发布提交。
 
-工具保留 scripts、targets 和正式 docs；把旧设计、过程排障和旧入口归档到 _dev/legacy。对仍有价值的兼容性结论，复核后以简明维护文档保留，而不是把旧过程原样当作正式指南。
+工具保留 scripts、configs 和正式 docs；把旧设计、过程排障和旧入口归档到 _dev/legacy。对仍有价值的兼容性结论，复核后以简明维护文档保留，而不是把旧过程原样当作正式指南。
 
 将现有 HX280025 工程整理到 demos 下，协调工程名、构建路径、相对引用及用户已有配置；不批量改写原厂依赖。若 IDE 正在使用相关工程/工作区，迁移前与用户协调关闭资源，不对活动 .metadata 做强制搬移。
 
-新增 HX2800137 演示从对应原厂基础工程建立。找不到可靠基础工程时报告缺项，不伪造启动文件、链接脚本或芯片初始化。
+新增 HX2800137 演示等待用户提供原厂空白工程后整理。找不到可靠基础工程时报告缺项，不伪造启动文件、链接脚本或芯片初始化。
 
 检查项：目录引用完整；用户修改和现场数据可恢复；文档没有 Windows 上 Debug/debug 大小写冲突；演示原厂文件来源和许可声明保留。
 
@@ -164,7 +172,7 @@ $env:HAAWKING_IDE_ROOT = 'D:\Haawking-IDE-2.3.17'
 
 ## 10. 阶段七：两芯片演示与实际验证
 
-两套演示都说明“如何展示工具”，不作为生产例程。最低场景为正常运行和具有可核对调用链的软件停滞，含若干已知全局/静态变量，提供匹配 ELF。同步异常可作为第三个演示，仅在对应芯片机制已核实且对验证有价值时加入，不复制旧 Trap 保存依赖。
+两套演示随工具放在内部 demos 中，共同引用同一份应用代码；各型号仅保留原厂基础差异，不作为生产例程。最低场景为正常运行和具有可核对调用链的软件停滞，含若干已知全局/静态变量，提供匹配 ELF。同步异常可作为第三个演示，仅在对应芯片机制已核实且对验证有价值时加入，不复制旧 Trap 保存依赖。
 
 演示本身可构造故障，但工具不读取约定命名的演示快照变量作为必要输入。分别验证有 ELF/无 ELF 采集，以及把文件移到未连接 Probe 的环境中离线分析。
 
@@ -206,3 +214,7 @@ IDE 版本先从用户已提供的安装验证起，增补本机确实可用的�
 ## 14. 本轮仅计划
 
 本轮仅写入本计划并更新文档状态，不运行可行性验证、不迁移、不实现新脚本、不创建演示、不连接硬件。用户最终确认后，依上述阶段连续执行；首个实际动作是最小可行性验证。
+
+## 目录与演示最新修订
+
+用户已修正分发要求：演示置于正式工具内部 demos，两套型号工程共用同一份应用代码，差异保留原厂基础；HX2800137 空白工程由用户创建提供。配置改为 configs/templates 和 configs/user 两区，取代原 targets 布局。完整归属、迁移和用户 cfg 修改边界见 [目录结构修订](directory_structure.md)，该修订优先于本文旧表述；尚未实际迁移或实现。

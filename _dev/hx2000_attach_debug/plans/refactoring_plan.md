@@ -33,31 +33,40 @@ Halt 会暂停 CPU；看门狗、外设及调试后端读操作的影响，按�
 
 ```text
 Haawking_Tools/
-  tools/
-    hx2000_attach_debug/
-      README.md
-      scripts/
-      targets/
+  tools/hx2000_attach_debug/
+    README.md
+    scripts/
+      capture.ps1
+      analyze.ps1
+    configs/
+      templates/
         hx2800137/
+          attach.cfg
+          capture.psd1
         hx280025/
-      docs/
-  demos/
-    hx2000_attach_debug/
+          attach.cfg
+          capture.psd1
+      user/
+        README.md
+    demos/
       README.md
+      common/
+        app/
+          demo_app.c
+          demo_app.h
       hx2800137_attach_demo/
       hx280025_attach_demo/
-  _dev/
-    hx2000_attach_debug/
-      plans/
-        refactoring_plan.md
-      regression/
-      artifacts/
-      legacy/
+    docs/
+  _dev/hx2000_attach_debug/
+    plans/
+    regression/
+    artifacts/
+    legacy/
 ```
 
 目录按实际工作需要逐步创建；上图不代表所有功能或工程已存在。新增名称使用下划线，原厂文件名保留来源可辨识性。
 
-工具可以单独复制、发布和使用。删除 demos 或 _dev 后，工具仍应具备完整运行与阅读条件。演示可以依赖已发布工具；工具不得反向依赖演示。
+工具可以单独复制、发布和使用。移除工具内的 demos 或仓库中的 _dev 后，工具仍应具备完整运行与阅读条件。演示可以依赖已发布工具；工具不得反向依赖演示。
 
 IDE 生成的 Debug/Release 等构建目录保留各工程既有机制，作为生成物忽略且不纳入正式交付。不得再次使用与这些目录在 Windows 上仅大小写不同的文档目录。
 
@@ -66,9 +75,9 @@ IDE 生成的 Debug/Release 等构建目录保留各工程既有机制，作为�
 | 现有内容 | 处理方向 |
 | --- | --- |
 | tools/hx2000_attach_debug/scripts | 盘点接口和依赖；作为旧实现参考，不直接认定为新设计 |
-| hx28002x_attach_debug_base/config/attach_only.cfg、attach_target.psd1 | 提取属于工具的芯片适配，迁入 targets/hx280025；复核是否含演示专用约定 |
+| hx28002x_attach_debug_base/config/attach_only.cfg、attach_target.psd1 | 提取属于工具的芯片适配，迁入 configs/templates/hx280025；复核是否含演示专用约定 |
 | hx28002x_attach_debug_base 的源码、原厂依赖、IDE 工程配置 | 作为 HX280025 演示整理的基础；工程改名、相对路径与构建一致性同步核对 |
-| HX2800137 演示 | 从对应型号的原厂基础工程建立；不机械复制 HX280025 硬件配置 |
+| HX2800137 演示 | 使用用户将提供的 HX2800137 原厂空白工程；不机械复制 HX280025 硬件配置 |
 | docs/design.md、implementation_plan.md 等旧开发记录 | 归档至 _dev/hx2000_attach_debug/legacy，不作为新方案前提 |
 | 现有正式调试说明 | 按新的客户现场用途重写或整理，正式入口不再绑定演示工程 |
 | validation 内的临时验证、排障过程、原始回归记录 | 归档至 _dev；仅将重新复核的兼容性结论提炼进正式文档 |
@@ -119,3 +128,7 @@ IDE 生成的 Debug/Release 等构建目录保留各工程既有机制，作为�
 已确认：预置 cfg 作为采集输入、HAAWKING_IDE_ROOT 定位用户安装、无 ELF 现场采集、全部可访问 SRAM、一条命令且返回 PowerShell/保持 Halt、采集与离线分析分离、基础报告加离线查询。分析首版收敛到函数名/偏移、调用栈与全局/静态变量，不要求源码行及参数/局部变量。
 
 详见 [工具设计草案](tool_design.md)。用户已确认连续两分钟无有效进展才超时，正常读取可超过两分钟，并要求持续显示阶段、进度和等待状态。界面心跳与重复报错不重置无进展计时。未开始迁移或代码重构。
+
+## 目录与演示最新修订
+
+用户已修正分发要求：演示置于正式工具内部 demos，两套型号工程共用同一份应用代码，差异保留原厂基础；HX2800137 空白工程由用户创建提供。配置改为 configs/templates 和 configs/user 两区，取代原 targets 布局。完整归属、迁移和用户 cfg 修改边界见 [目录结构修订](directory_structure.md)，该修订优先于本文旧表述；尚未实际迁移或实现。
