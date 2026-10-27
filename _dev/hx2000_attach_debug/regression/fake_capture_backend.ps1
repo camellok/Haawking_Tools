@@ -1,4 +1,4 @@
-param([string]$Kind, [string]$Scenario, [int]$GdbPort = 0, [int]$TclPort = 0)
+param([string]$Kind, [string]$Scenario, [int]$GdbPort = 0, [int]$TclPort = 0, [string]$Fixture)
 $ErrorActionPreference = 'Stop'
 if ($Kind -eq 'OpenOcdVersion') {
     if ($Scenario -eq 'unsupported') { [Console]::Out.WriteLine('Open On-Chip Debugger V9.9.9') }
@@ -32,6 +32,7 @@ if ($Kind -eq 'OpenOcd') {
     exit 0
 }
 if ($Kind -ne 'Gdb') { throw 'Unknown fake backend kind.' }
+$snapshot = if ($Fixture) { Get-Content -LiteralPath $Fixture -Raw | ConvertFrom-Json } else { $null }
 $names = @('zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5','a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6',
     'pc','mstatus','mie','mtvec','mepc','mcause','mtval','mip')
 $memoryRequests = 0
@@ -54,6 +55,7 @@ while ($null -ne ($line = [Console]::ReadLine())) {
         $value = [uint32]$index
         if ($index -eq 32) { $value = 0x600058 }
         if ($index -eq 2) { $value = 0x800 }
+        if ($null -ne $snapshot) { $value = [uint32]$snapshot.Registers[$index] }
         [Console]::Out.WriteLine($token + '^done,register-values=[{number="' + $index + '",value="0x' + $value.ToString('x') + '"}]')
         continue
     }
@@ -61,6 +63,14 @@ while ($null -ne ($line = [Console]::ReadLine())) {
         $start = [Convert]::ToInt64($Matches[1], 16)
         $length = [int]$Matches[2]
         $memoryRequests++
+        if ($null -ne $snapshot) {
+            $region = @($snapshot.Regions | Where-Object { $start -ge $_.Start -and ($start + $length) -le $_.End })
+            if ($region.Count -ne 1) { [Console]::Out.WriteLine($token + '^error,msg="No synthetic bytes"'); continue }
+            $bytes = [IO.File]::ReadAllBytes((Join-Path (Split-Path $Fixture -Parent) $region[0].File))
+            $hex = ([BitConverter]::ToString($bytes, [int]($start - $region[0].Start), $length)).Replace('-','')
+            [Console]::Out.WriteLine($token + ('^done,memory=[{{begin="0x{0:x}",offset="0x0",end="0x{1:x}",contents="{2}"}}]' -f $start, ($start + $length), $hex))
+            continue
+        }
         if ($Scenario -eq 'stall' -and $memoryRequests -eq 2) {
             while ($true) {
                 [Console]::Out.WriteLine('~"backend still waiting\n"')

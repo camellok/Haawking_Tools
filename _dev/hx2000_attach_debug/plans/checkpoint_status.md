@@ -5,23 +5,23 @@
 
 ## 当前检查点
 
-第 3 步已完成，停止等待用户继续。
-详细结果：step_3_report.md 与 step_3_result.json；前两步记录保留。
-下一步为第 4 步共用应用演示、集成验证与发布整理；硬件未验收。
+第 4 步的软件、构建、离线集成与本地候选整理已完成。
+详细结果：step_4_report.md 与 step_4_result.json；前三步记录保留。
+当前等待外部演示板验收；未访问真实硬件，不能标为全面验收通过。操作见工具 docs/hardware_validation.md。
 
 ## 四步状态
 
 1. 可行性验证与基础整理：完成（离线，不含硬件验收）。
 2. 采集端：完成（隔离后端/真实 GDB 离线验证，未板上验收）。
 3. 离线分析端：完成（PS5.1/7 真实 GDB + 合成快照、异常后端回归）。
-4. 共用应用演示、集成验证与发布整理：待开始。
+4. 共用应用演示、集成验证与发布整理：软件完成；两芯片两模式原厂 CDT 构建、PS5.1/7 合成数据闭环、完整/精简候选通过。真实板上验收 UNKNOWN。
 
-每步完成后停止。下一次“继续”从第 4 步开始，不重复迁移或覆盖用户 launch 修改。
+本轮停止，不自动烧写、连接硬件、恢复目标运行、发布或合并分支。后续根据用户板上实测结果继续定位和认证；不重复迁移、不覆盖用户 launch 修改。
 
 ## 已保全和调整
 
-- HX2800137 空白工程在 tools/hx2000_attach_debug/demos/hx2800137_attach_demo，逐文件未变；还未构建。
-- HX280025 在 tools/hx2000_attach_debug/demos/hx280025_attach_demo，工程名/launch 名称已调整，原厂文件不变；应用仍为待第 4 步替换的旧逻辑。
+- HX2800137 / HX280025 两工程现在通过 .project 链接同一份 common/app。各自 main 只保留 Device_init 与 DEMO_run；原厂启动、驱动、链接、.cproject 和 .haawking 未改，两模式均已在隔离副本构建。
+- HX280025 旧 fault_test/trap_capture 已从正式 src 移除，历史实现和本步修改前备份留在 _dev；不再植入自定义 Trap 保存依赖。
 - 用户 launch 自定义仍保留为新路径下的未提交修改，不纳入本步提交；原件有校验过的备份。
 - 用户现场数据及日志在 tools/hx2000_attach_debug/captures/legacy_hx280025_20261027，默认忽略，不能删除。
 - _dev/artifacts/step_1/before_refactor 保存迁移前完整校验备份，legacy_builds 保存旧构建产物；都是开发本机数据，不提交。

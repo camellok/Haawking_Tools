@@ -10,7 +10,7 @@
 
 | 工具 | 用途 | 适用产品 / 环境 | 使用说明 |
 | --- | --- | --- | --- |
-| hx2000_attach_debug | 现场采集与离线分析工具（重构中：第 1 步基础完成，新入口待实现） | 计划适配 HX2800137 / HX280025；板上结果 UNKNOWN | [使用说明](tools/hx2000_attach_debug/README.md) |
+| hx2000_attach_debug | 现场寄存器/SRAM 采集与 ELF 辅助离线分析，附可分离演示 | HX2800137 / HX280025；构建和离线闭环通过，待板上验收 | [使用说明](tools/hx2000_attach_debug/README.md) |
 
 ## 目录结构
 

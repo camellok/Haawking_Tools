@@ -16,3 +16,5 @@
 第 3 步：verify_offline.py 现也编译 offline_duplicate.c，夹具包含数组、指针、同名静态对象及局部变量拒绝场景。先将夹具输出到新的 artifacts/step_3 子目录，再运行 test_analyze.ps1（参数 OutputRoot、Fixture、IdeRoot）。PS5.1/7 均使用真实厂商 GDB，覆盖无 ELF、CFI 栈、变量/歧义/限定、无类型/展开、缺失/损坏内存、架构/布局/格式及输入边界，并检查源采集未改。Python 只供开发生成夹具，发布工具不依赖它。不要覆盖旧步骤的原始夹具。
 
 test_analyze_failures.ps1 + fake_analyze_backend.ps1 只用于分析端异常路径，覆盖实际 30 秒日志心跳但无响应、崩溃、拒绝退出及最终报告写入失败；参数为 OutputRoot、Capture、Elf、IdeRoot。只启动/清理本次假 GDB，版本查询仍用真实厂商 GDB，不连接硬件。
+
+第 4 步：build_demos.py 在独立复制的 Eclipse 配置/工作区/源码中调用原厂 CDT，实际生成链接共享源码的 Makefile 并构建两芯片、两模式；不改 IDE 安装和用户项目配置。create_demo_snapshots.py 从生成 ELF 的实际反汇编调用点/栈布局构造明确标记为 SYNTHETIC 的数据，不是模拟器或执行证据。test_demo_integration.ps1 用扩展假采集后端读出这些数据，再由真实 GDB 分析，测试采集格式闭环；可指定 ToolRoot 指向无 demos/_dev 的独立副本。package_candidate.py 生成本地完整/精简候选与 SHA256，不发布、不捆绑 IDE、不带用户 launch 未提交自定义。

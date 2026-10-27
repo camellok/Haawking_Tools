@@ -32,16 +32,11 @@
 
 #include "driverlib.h"
 #include "device.h"
-#include "fault_test.h"
+#include "../../common/app/demo_app.h"
 
-FAULT_TEST_FUNCTION int main(void)
+int main(void)
 {
-    /* Read only: do not clear sticky causes while establishing the baseline. */
-    g_reset_cause_at_start = SysCtl_getResetCause();
     Device_init();
-    FAULT_init();
-    FAULT_run();
-    while(1)
-    {
-    }
+    DEMO_run();
+    return 0;
 }

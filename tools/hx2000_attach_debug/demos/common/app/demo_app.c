@@ -1,0 +1,80 @@
+/* Shared diagnostic-tool demonstration; not production application code. */
+#include "demo_app.h"
+
+/* Keep an inspectable call chain without changing vendor project flags. */
+#if defined(__clang__)
+#define DEMO_FUNCTION __attribute__((noinline, optnone, disable_tail_calls))
+#elif defined(__GNUC__)
+#define DEMO_FUNCTION __attribute__((noinline, optimize("O0", "no-optimize-sibling-calls")))
+#else
+#error This demonstration needs the vendor LLVM/GCC function attributes
+#endif
+
+volatile DEMO_Status_t g_demo_status;
+volatile uint32_t g_demo_counter;
+volatile uint32_t g_demo_samples[4];
+volatile uint32_t * volatile g_demo_sample_ptr = &g_demo_samples[0];
+static volatile uint32_t s_demo_cookie;
+
+static DEMO_FUNCTION void demoStallLeaf(uint32_t cookie)
+{
+    volatile uint32_t stackCookie = cookie;
+
+    s_demo_cookie = stackCookie;
+    g_demo_status.marker = DEMO_STALL_MARKER;
+    g_demo_status.phase = DEMO_PHASE_STALLED;
+
+    /* Deliberate foreground stall: no trap replacement or saved context block. */
+    while (1)
+    {
+        __asm__ volatile ("nop" : : : "memory");
+        (void)stackCookie;
+    }
+}
+
+static DEMO_FUNCTION void demoStallEntry(void)
+{
+    demoStallLeaf(DEMO_STATIC_COOKIE);
+    __asm__ volatile ("" : : : "memory");
+}
+
+static DEMO_FUNCTION void demoProcessCycle(void)
+{
+    uint32_t delay;
+
+    g_demo_counter++;
+    g_demo_status.iteration = g_demo_counter;
+    g_demo_samples[0] = g_demo_counter;
+    g_demo_samples[1] = g_demo_counter ^ 0xA5A5A5A5U;
+    g_demo_samples[2] = 0x12345678U;
+    g_demo_samples[3] = 0x87654321U;
+
+    if ((DEMO_MODE == DEMO_MODE_STALL) &&
+        (g_demo_counter == DEMO_STALL_ITERATION))
+    {
+        demoStallEntry();
+    }
+
+    /* Iteration pacing only; not a calibrated timer or elapsed-seconds claim. */
+    for (delay = 0U; delay < 256U; delay++)
+    {
+        __asm__ volatile ("nop" : : : "memory");
+    }
+}
+
+DEMO_FUNCTION void DEMO_run(void)
+{
+    g_demo_counter = 0U;
+    g_demo_sample_ptr = &g_demo_samples[0];
+    s_demo_cookie = 0U;
+    g_demo_status.mode = DEMO_MODE;
+    g_demo_status.phase = DEMO_PHASE_RUNNING;
+    g_demo_status.iteration = 0U;
+    g_demo_status.stallIteration = DEMO_STALL_ITERATION;
+    g_demo_status.marker = 0U;
+
+    while (1)
+    {
+        demoProcessCycle();
+    }
+}

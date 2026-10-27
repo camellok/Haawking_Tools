@@ -25,4 +25,11 @@
 		<nature>org.eclipse.cdt.core.ccnature</nature>
 		<nature>com.haawking.project.HaawkingNature</nature>
 	</natures>
+    <linkedResources>
+        <link>
+            <name>demo_app</name>
+            <type>2</type>
+            <locationURI>PARENT-1-PROJECT_LOC/common/app</locationURI>
+        </link>
+    </linkedResources>
 </projectDescription>

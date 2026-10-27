@@ -30,11 +30,8 @@
  * FILE   : main.c
  *****************************************************************/
  
-#include <syscalls.h>
-#include "IQmathLib.h"
-#include "hx_intrinsics.h"
-#include "driverlib.h"
 #include "device.h"
+#include "../../common/app/demo_app.h"
 
 
 
@@ -45,7 +42,7 @@ int main(void)
     //
     Device_init();
 
-    while(1);
+    DEMO_run();
     return 0;
 }
 

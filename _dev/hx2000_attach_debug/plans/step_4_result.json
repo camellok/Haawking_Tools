@@ -1,0 +1,222 @@
+{
+  "Step": 4,
+  "SoftwareComplete": true,
+  "HardwareAccess": false,
+  "HardwareQualification": "UNKNOWN",
+  "Published": false,
+  "Build": {
+    "pass": true,
+    "hardware_access": false,
+    "builder": "unmodified vendor .cproject, CDT linked resource",
+    "ide_root": "D:\\Haawking-IDE-2.3.17",
+    "builds": [
+      {
+        "project": "hx2800137_attach_demo",
+        "mode": 1,
+        "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\vendor_build_final\\mode_1\\hx2800137_attach_demo\\hx2800137_attach_demo.elf",
+        "sha256": "fe050d4e2d31b196173ebc0110816c98bcadf7a51ae0f4ced321cd55af2afc40",
+        "headless_exit": 0
+      },
+      {
+        "project": "hx280025_attach_demo",
+        "mode": 1,
+        "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\vendor_build_final\\mode_1\\hx280025_attach_demo\\hx280025_attach_demo.elf",
+        "sha256": "09f320d694f639c2928576ace3e878084e86a52bf8a34d1a5294c053813f46ec",
+        "headless_exit": 0
+      },
+      {
+        "project": "hx2800137_attach_demo",
+        "mode": 0,
+        "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\vendor_build_final\\mode_0\\hx2800137_attach_demo\\hx2800137_attach_demo.elf",
+        "sha256": "51002d050893edb845ed57a91fae1390360a44081e10f63bf4071eebf3c57e5d",
+        "headless_exit": 0
+      },
+      {
+        "project": "hx280025_attach_demo",
+        "mode": 0,
+        "elf": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\vendor_build_final\\mode_0\\hx280025_attach_demo\\hx280025_attach_demo.elf",
+        "sha256": "8ba1200fca1bb574ffccc4dcb1f7d8ee585f2d150684578c7eb738c2ae9dd263",
+        "headless_exit": 0
+      }
+    ],
+    "common_source_sha256": "1d69c232f3b1cf2d664622d034abe7e0733fc54afd8006298db4c61c755d5dcf"
+  },
+  "Integration51": {
+    "Pass": true,
+    "PowerShell": "5.1.19041.6456",
+    "HardwareAccess": false,
+    "Evidence": "Synthetic captured bytes + actual vendor-built demo ELF, not execution proof",
+    "Cases": [
+      {
+        "Chip": "hx2800137",
+        "Mode": 1,
+        "RamBytes": 32768,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoStallLeaf",
+          "demoStallEntry",
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      },
+      {
+        "Chip": "hx280025",
+        "Mode": 1,
+        "RamBytes": 45056,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoStallLeaf",
+          "demoStallEntry",
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      },
+      {
+        "Chip": "hx2800137",
+        "Mode": 0,
+        "RamBytes": 32768,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      },
+      {
+        "Chip": "hx280025",
+        "Mode": 0,
+        "RamBytes": 45056,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      }
+    ]
+  },
+  "PortableIntegration7": {
+    "Pass": true,
+    "PowerShell": "7.6.5",
+    "HardwareAccess": false,
+    "Evidence": "Synthetic captured bytes + actual vendor-built demo ELF, not execution proof",
+    "Cases": [
+      {
+        "Chip": "hx2800137",
+        "Mode": 1,
+        "RamBytes": 32768,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoStallLeaf",
+          "demoStallEntry",
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      },
+      {
+        "Chip": "hx280025",
+        "Mode": 1,
+        "RamBytes": 45056,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoStallLeaf",
+          "demoStallEntry",
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      },
+      {
+        "Chip": "hx2800137",
+        "Mode": 0,
+        "RamBytes": 32768,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      },
+      {
+        "Chip": "hx280025",
+        "Mode": 0,
+        "RamBytes": 45056,
+        "CaptureExit": 1,
+        "AnalysisExit": 1,
+        "Frames": [
+          "demoProcessCycle",
+          "DEMO_run",
+          "main"
+        ],
+        "VariablesDecoded": 5,
+        "Pass": true
+      }
+    ]
+  },
+  "PreservationAndPackages": {
+    "pass": true,
+    "hardware_access": false,
+    "unchanged_original_files": 297,
+    "original_vendor_settings_preserved": true,
+    "user_launch_preserved": true,
+    "shared_source_links": true,
+    "personal_launch_not_exported": true,
+    "final_scripts_equal_portable_tested_copy": true,
+    "packages": [
+      {
+        "kind": "full",
+        "files": 286,
+        "pass": true
+      },
+      {
+        "kind": "core_only",
+        "files": 28,
+        "pass": true
+      }
+    ]
+  },
+  "Candidates": {
+    "hardware_verified": false,
+    "published": false,
+    "packages": [
+      {
+        "kind": "full",
+        "folder": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\release_candidate_final\\full\\hx2000_attach_debug",
+        "archive": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\release_candidate_final\\hx2000_attach_debug_candidate_20261027_full.zip",
+        "sha256": "1551c7d6c27366264a7314434e564da6aa081652399c3876b6554c5e076c8c44",
+        "files": 286
+      },
+      {
+        "kind": "core_only",
+        "folder": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\release_candidate_final\\core_only\\hx2000_attach_debug",
+        "archive": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\artifacts\\step_4\\release_candidate_final\\hx2000_attach_debug_candidate_20261027_core_only.zip",
+        "sha256": "5c8012cb91bfddec66ea3aafa8973cfd92719148a2e2a490faec22ea5d91aee7",
+        "files": 28
+      }
+    ]
+  }
+}
