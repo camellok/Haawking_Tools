@@ -5,28 +5,32 @@
 
 ## 当前检查点
 
-已完成：需求讨论、目录确认、四步实施计划。
-当前：第 1 步尚未开始，等待用户“继续”。
-已完成的实施步骤：无。
+第 1 步已完成：关键可行性、文件保全、目录与配置基础整理。停下等待用户“继续”。
+详细结果：step_1_report.md 与 step_1_result.json。
+下一步：第 2 步采集端。未开始。
 
 ## 四步状态
 
-1. 可行性验证与基础整理：待开始。
-2. 采集端：待开始。
+1. 可行性验证与基础整理：完成（离线，不含硬件验收）。
+2. 采集端：待用户继续。
 3. 离线分析端：待开始。
 4. 共用应用演示、集成验证与发布整理：待开始。
 
-每步完成后必须停止，不自动进入下一步。用户“继续”表示执行下一个未完成步骤；如上次在步骤中途被打断，则恢复当前步骤。
+每步完成后停止。下一次“继续”从第 2 步开始，不重新执行一次性迁移；迁移脚本有起始状态保护，重复运行应拒绝覆盖。
 
-## 已提供工程与需保留内容
+## 已保全和调整
 
-- HX2800137 空白工程已找到：tools/hx2000_attach_debug/demos/hx2800137_attach_demo；本轮仅读取工程标识，尚未构建。
-- 现有 HX280025 工程：tools/hx2000_attach_debug/hx28002x_attach_debug_base，待保全后整理入 demos。
-- 用户未提交修改：hx28002x_attach_debug_base/hx28002x_attach_debug_base.launch，禁止静默覆盖。
-- 未跟踪 openocd.exe.stackdump、已有 captures 和 server 日志：保留，区分现场数据和开发材料，不自动删除。
+- HX2800137 空白工程在 tools/hx2000_attach_debug/demos/hx2800137_attach_demo，逐文件未变；还未构建。
+- HX280025 在 tools/hx2000_attach_debug/demos/hx280025_attach_demo，工程名/launch 名称已调整，原厂文件不变；应用仍为待第 4 步替换的旧逻辑。
+- 用户 launch 自定义仍保留为新路径下的未提交修改，不纳入本步提交；原件有校验过的备份。
+- 用户现场数据及日志在 tools/hx2000_attach_debug/captures/legacy_hx280025_20261027，默认忽略，不能删除。
+- _dev/artifacts/step_1/before_refactor 保存迁移前完整校验备份，legacy_builds 保存旧构建产物；都是开发本机数据，不提交。
+- 旧入口和旧文档归档 _dev/legacy/pre_refactor；正式 README 已避免旧入口误用。
 
-## 接续依据与下一动作
+## 第 2 步实现依据
 
-目录以 directory_structure.md 的最新方案为准；具体工作和四步边界见 implementation_plan.md；行为要求见 tool_design.md。旧实现与旧文档只作待复核材料。
+configs/templates/<chip>/attach.cfg 是已知配置代码，capture.psd1 提供型号/CSR/SRAM；configs/user 为受限参数数据，不直接执行 Tcl。契约见工具 configs/README.md 和 configs/user/README.md。
 
-下一动作：开展第 1 步最小可行性验证，临时输出写入 _dev/hx2000_attach_debug；通过关键路径后再保全与迁移。此处尚无需要恢复的运行进程或已执行实验。
+优先兼容 PowerShell 5.1/.NET，使用异步双输出流；无有效进展 120 秒超时，日志/心跳不能重置计时。原始 GDB 12.1 不支持 Python，但离线 core+符号路径已证明可行。不要要求采集端加载演示 ELF 或读取 g_trap_frame。
+
+没有后台调试服务或硬件实验由本步启动。只测试了本步专门启动、已清理的假后端进程以及纯离线工具；不应终止用户其他进程。

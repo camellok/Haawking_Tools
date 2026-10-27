@@ -1,0 +1,6 @@
+**/Debug/
+**/Release/
+**/offline_build/
+**/captures/
+*.log
+*.stackdump

@@ -1,35 +1,21 @@
 # HX2000 Attach Debug
 
-## Attach Only — DO NOT RESET / DO NOT LOAD
+用于客户样机长时间运行/试产停滞后的状态采集与离线分析。目标是不复位、不烧录、不修改客户程序，使用厂商工具链读取寄存器与可访问 SRAM；匹配 ELF 在事后用于函数、调用栈及全局/静态变量解析。
 
-共用文档和脚本位于本目录；芯片源码、配置及验证记录保存在各芯片工程中。当前仅适配 HX280025 EDD 的实验工程，板上 Attach 能力与无复位结论均为 **UNKNOWN**。
+**当前为重构第 1 步基础，尚无新的可用采集或分析入口，尚未连接硬件验证。**
 
-以下命令只用于供电稳定、已烧写正确测试固件的独立实验板。先阅读[操作流程](docs/attach_debug.md)，确认芯片工程内配置、Probe、JTAG/cJTAG 和内存边界。不要使用 IDE 的原下载/重启流程做 Attach。
+| 目录 | 职责 |
+| --- | --- |
+| scripts/ | 后续的 capture.ps1、analyze.ps1 与少量内部实现 |
+| configs/templates/ | HX2800137 EDE、HX280025 EDD 预置模板与采集描述 |
+| configs/user/ | 用户基于模板形成的受限连接参数文件 |
+| demos/ | 随工具提供、可移除的两个型号演示；共用应用待第 4 步 |
+| docs/ | 正式工具使用和兼容性说明 |
 
-```powershell
-# Terminal 1；切换到本 README 所在目录。LogPath 必须尚不存在。
-.\scripts\start_attach_server.ps1 `
-    -ProjectPath .\hx28002x_attach_debug_base `
-    -Transport jtag -LogPath .\server_001.log
+[配置约定](configs/README.md) · [用户配置](configs/user/README.md) · [演示状态](demos/README.md)
 
-# Terminal 2；将 ElfPath 替换成此次实验实际构建、烧写的 ELF。
-.\scripts\collect_context.ps1 `
-    -ProjectPath .\hx28002x_attach_debug_base `
-    -ElfPath .\hx28002x_attach_debug_base\Debug\hx28002x_attach_debug_base.elf
-```
+已在本机 PowerShell 5.1/7 验证异步进程、双输出流、无进展超时的可行性；厂商 GDB 12.1 已通过纯离线合成快照的函数、三层调用栈及全局/静态变量验证。不依赖 GDB Python，不需要新增 C++ 内核；受管客户环境和真实板上能力仍需单独验证。
 
-两个入口均支持 `-PrepareOnly`：校验路径、显示将使用的参数，**不连接硬件**。GDB 使用 `-nx`，采集后保持交互会话；不自动 resume、detach 或关闭 server。`-DumpRam` 可额外保存芯片配置列出的 RAM。
+运行环境将以 HAAWKING_IDE_ROOT 指向用户 IDE，采集不要求 ELF，不要求客户程序定义任何专用变量或 Trap Handler。无需修改或烧写演示程序即可使用未来的正式采集入口。
 
-默认 IDE 根目录为 `D:\Haawking-IDE-2.3.17`，可传 `-IdeRoot`；也可显式传 `-OpenOcdPath` / `-GdbPath`。GDB 端口默认 3333，支持 `-GdbPort`。
-
-## 入口
-
-- [共用调试流程与限制](docs/attach_debug.md)
-- [GDB 命令](docs/gdb_commands.md)、[OpenOCD 命令与禁止操作](docs/openocd_commands.md)
-- [HX28002x 实验工程](hx28002x_attach_debug_base/README.md)
-- [芯片验证矩阵](hx28002x_attach_debug_base/validation/test_results.md)
-- [设计](docs/design.md)、[实施记录](docs/implementation_plan.md)
-
-每次采集保存 ELF SHA256、命令清单、日志与内存文件，不能把部分读取成功作为完整验收。共享脚本无芯片地址；新增芯片时提供自己的配置和边界，逐型号验证。
-
-启动异常时可增加 `-DebugLevel 3` 并使用新的日志文件名；脚本会记录原生异常码。当前厂商版本避免使用 `-d3` 短选项，详细级别由脚本内部的 `debug_level` 命令设置。
+原项目已整理至 demos/hx280025_attach_demo；原用户现场文件保留于 captures/legacy_hx280025_20261027。captures 是用户数据，默认不入 Git，也不随开发材料清理。仓库 _dev 保存旧实现、计划和回归，发布工具不会依赖它。

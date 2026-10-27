@@ -111,7 +111,7 @@
                             							
                             <targetPlatform archList="all" binaryParser="org.eclipse.cdt.core.ELF" id="ilg.gnumcueclipse.managedbuild.cross.riscv.targetPlatform.1258911649" isAbstract="false" osList="all" superClass="ilg.gnumcueclipse.managedbuild.cross.riscv.targetPlatform"/>
                             							
-                            <builder buildPath="${workspace_loc:/hx28002x_attach_debug_base}/Debug" id="ilg.gnumcueclipse.managedbuild.cross.riscv.builder.1379810902" keepEnvironmentInBuildfile="false" managedBuildOn="true" name="Gnu Make Builder" superClass="ilg.gnumcueclipse.managedbuild.cross.riscv.builder"/>
+                            <builder buildPath="${workspace_loc:/hx280025_attach_demo}/Debug" id="ilg.gnumcueclipse.managedbuild.cross.riscv.builder.1379810902" keepEnvironmentInBuildfile="false" managedBuildOn="true" name="Gnu Make Builder" superClass="ilg.gnumcueclipse.managedbuild.cross.riscv.builder"/>
                             							
                             <tool id="ilg.gnumcueclipse.managedbuild.cross.riscv.tool.assembler.1501635887" name="GNU RISC-V Cross Assembler" superClass="ilg.gnumcueclipse.managedbuild.cross.riscv.tool.assembler">
                                 								
@@ -275,7 +275,7 @@
     	
     <storageModule moduleId="cdtBuildSystem" version="4.0.0">
         		
-        <project id="hx28002x_attach_debug_base.ilg.gnumcueclipse.managedbuild.cross.riscv.target.elf" name="Executable" projectType="ilg.gnumcueclipse.managedbuild.cross.riscv.target.elf"/>
+        <project id="hx280025_attach_demo.ilg.gnumcueclipse.managedbuild.cross.riscv.target.elf" name="Executable" projectType="ilg.gnumcueclipse.managedbuild.cross.riscv.target.elf"/>
         	
     </storageModule>
     	

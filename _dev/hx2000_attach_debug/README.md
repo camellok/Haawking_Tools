@@ -1,3 +1,7 @@
+# 当前状态：第 1 步完成，等待继续
+
+最新接续点见 [checkpoint_status.md](plans/checkpoint_status.md)，验证与迁移结果见 [第 1 步记录](plans/step_1_report.md)。下文先前的待确认描述是历史讨论状态。
+
 # HX2000 Attach Debug 开发材料
 
 此目录集中保存重构计划、Agent 回归、测试夹具、临时验证输出与历史材料，不属于工具正式交付。工具运行及正式使用说明不得依赖本目录。

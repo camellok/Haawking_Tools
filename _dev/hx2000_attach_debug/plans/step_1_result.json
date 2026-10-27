@@ -1,0 +1,208 @@
+{
+  "step": 1,
+  "status": "complete_offline_only",
+  "hardware_access": false,
+  "powershell_5_1": {
+    "PowerShellVersion": "5.1.19041.6456",
+    "LanguageMode": "FullLanguage",
+    "Pass": true,
+    "Cases": [
+      {
+        "Case": "progress",
+        "Pass": true,
+        "DurationMs": 2854,
+        "TimedOut": false,
+        "ExitCode": 0,
+        "StatusTicks": 25,
+        "StdoutLines": 7,
+        "StderrLines": 0,
+        "ProgressSequence": 7
+      },
+      {
+        "Case": "stall",
+        "Pass": true,
+        "DurationMs": 1522,
+        "TimedOut": true,
+        "ExitCode": -1,
+        "StatusTicks": 13,
+        "StdoutLines": 12,
+        "StderrLines": 12,
+        "ProgressSequence": 0
+      },
+      {
+        "Case": "flood",
+        "Pass": true,
+        "DurationMs": 1406,
+        "TimedOut": false,
+        "ExitCode": 0,
+        "StatusTicks": 12,
+        "StdoutLines": 1616,
+        "StderrLines": 1600,
+        "ProgressSequence": 1600
+      },
+      {
+        "Case": "crash",
+        "Pass": true,
+        "DurationMs": 233,
+        "TimedOut": false,
+        "ExitCode": 23,
+        "StatusTicks": 2,
+        "StdoutLines": 1,
+        "StderrLines": 1,
+        "ProgressSequence": 1
+      }
+    ],
+    "HardwareAccess": false
+  },
+  "powershell_7": {
+    "PowerShellVersion": "7.6.5",
+    "LanguageMode": "FullLanguage",
+    "Pass": true,
+    "Cases": [
+      {
+        "Case": "progress",
+        "Pass": true,
+        "DurationMs": 3065,
+        "TimedOut": false,
+        "ExitCode": 0,
+        "StatusTicks": 27,
+        "StdoutLines": 7,
+        "StderrLines": 0,
+        "ProgressSequence": 7
+      },
+      {
+        "Case": "stall",
+        "Pass": true,
+        "DurationMs": 1528,
+        "TimedOut": true,
+        "ExitCode": -1,
+        "StatusTicks": 13,
+        "StdoutLines": 9,
+        "StderrLines": 9,
+        "ProgressSequence": 0
+      },
+      {
+        "Case": "flood",
+        "Pass": true,
+        "DurationMs": 1572,
+        "TimedOut": false,
+        "ExitCode": 0,
+        "StatusTicks": 14,
+        "StdoutLines": 1616,
+        "StderrLines": 1600,
+        "ProgressSequence": 1600
+      },
+      {
+        "Case": "crash",
+        "Pass": true,
+        "DurationMs": 407,
+        "TimedOut": false,
+        "ExitCode": 23,
+        "StatusTicks": 3,
+        "StdoutLines": 1,
+        "StderrLines": 1,
+        "ProgressSequence": 1
+      }
+    ],
+    "HardwareAccess": false
+  },
+  "offline_analysis": {
+    "pass": true,
+    "checks": {
+      "CHECK_PC=600058": true,
+      "CHECK_SP=12fd0": true,
+      "CHECK_GLOBAL=aabbccdd": true,
+      "CHECK_STATIC=12345678": true,
+      "CHECK_STRUCT=44,55": true,
+      "fixture_leaf": true,
+      "fixture_middle": true,
+      "fixture_root": true,
+      "missing_ram_is_error_not_elf_initial_value": true
+    },
+    "gdb_return_code": 0,
+    "gdb": "D:\\Haawking-IDE-2.3.17\\haawking-tools\\compiler\\haawking-elf-gcc\\bin\\haawking-elf-gdb.exe",
+    "elf_sha256": "12208cc25472457b0c98a7a85502f64b56895f03a671e6942f27d41c58e19ac3",
+    "hardware_access": false,
+    "dependency": "Python used only to generate this development fixture, not required by released tool"
+  },
+  "environment_preflight": {
+    "Pass": true,
+    "InvalidCases": [
+      "empty: rejected without starting any process",
+      "missing: rejected without starting any process"
+    ],
+    "Tools": {
+      "Gdb": "D:\\Haawking-IDE-2.3.17\\haawking-tools\\compiler\\haawking-elf-gcc\\bin\\haawking-elf-gdb.exe",
+      "OpenOcd": "D:\\Haawking-IDE-2.3.17\\haawking-tools\\openocd\\bin\\openocd.exe"
+    },
+    "ProcessesStarted": 0
+  },
+  "openocd_configuration_parses": [
+    {
+      "Chip": "hx2800137",
+      "Transport": "jtag",
+      "ExitCode": 0,
+      "InitExecuted": false,
+      "Log": "D:/ApplicationNotes_Release/Haawking_Tools/_dev/hx2000_attach_debug/artifacts/step_1/foundation/hx2800137_jtag_parse.log"
+    },
+    {
+      "Chip": "hx2800137",
+      "Transport": "cjtag",
+      "ExitCode": 0,
+      "InitExecuted": false,
+      "Log": "D:/ApplicationNotes_Release/Haawking_Tools/_dev/hx2000_attach_debug/artifacts/step_1/foundation/hx2800137_cjtag_parse.log"
+    },
+    {
+      "Chip": "hx280025",
+      "Transport": "jtag",
+      "ExitCode": 0,
+      "InitExecuted": false,
+      "Log": "D:/ApplicationNotes_Release/Haawking_Tools/_dev/hx2000_attach_debug/artifacts/step_1/foundation/hx280025_jtag_parse.log"
+    },
+    {
+      "Chip": "hx280025",
+      "Transport": "cjtag",
+      "ExitCode": 0,
+      "InitExecuted": false,
+      "Log": "D:/ApplicationNotes_Release/Haawking_Tools/_dev/hx2000_attach_debug/artifacts/step_1/foundation/hx280025_cjtag_parse.log"
+    }
+  ],
+  "profiles": [
+    {
+      "Chip": "HX2800137_EDE",
+      "TemplateId": "hx2800137_ede",
+      "RamBytes": 32768,
+      "Csrs": 7,
+      "NoActiveTargetCommands": true,
+      "HardwareVerified": false
+    },
+    {
+      "Chip": "HX280025C_EDD",
+      "TemplateId": "hx280025_edd",
+      "RamBytes": 45056,
+      "Csrs": 7,
+      "NoActiveTargetCommands": true,
+      "HardwareVerified": false
+    }
+  ],
+  "migration_checks": {
+    "backups_verified": true,
+    "hx2800137_unchanged": true,
+    "vendor_files_unchanged": true,
+    "launch_customizations_preserved": true,
+    "renamed_project_files": [
+      ".project",
+      ".cproject",
+      "hx28002x_attach_debug_base.launch"
+    ],
+    "backup": "_dev\\hx2000_attach_debug\\artifacts\\step_1\\before_refactor",
+    "user_data": "tools\\hx2000_attach_debug\\captures\\legacy_hx280025_20261027",
+    "hardware_access": false
+  },
+  "customer_capture_and_logs_preserved": true,
+  "hx2800137_original_unchanged": true,
+  "new_capture_implemented": false,
+  "new_analyzer_implemented": false,
+  "shared_demo_app_implemented": false,
+  "next_step": 2
+}
