@@ -34,7 +34,7 @@ flags = ['-march=rv32imfc_xhaawkaa1p0_xhaawkab1p0_xhaawkac1p0', '-mabi=ilp32f',
          '--sysroot=' + str(gcc / 'riscv32-unknown-elf'), '--gcc-toolchain=' + str(gcc),
          '-O0', '-g3', '-gdwarf-3', '-fno-omit-frame-pointer', '-fno-optimize-sibling-calls']
 objects = []
-for filename in ['offline_fixture.c', 'offline_frames.S']:
+for filename in ['offline_fixture.c', 'offline_duplicate.c', 'offline_frames.S']:
     obj = out / (Path(filename).stem + '.o')
     result = run([cc, *flags, '-c', src / filename, '-o', obj])
     if result.returncode:
@@ -59,6 +59,9 @@ word(symbols['fixture_counter'], 0xAABBCCDD)
 word(symbols['fixture_static_state'], 0x12345678)
 word(symbols['fixture_status'], 0x44)
 word(symbols['fixture_status'] + 4, 0x55)
+for index, value in enumerate([0x10, 0x20, 0x30, 0x40]):
+    word(symbols['fixture_array'] + 4 * index, value)
+word(symbols['fixture_pointer'], 0x20000000)
 word(0x12FD8, 0x12FF0)
 word(0x12FDC, symbols['fixture_middle_return'])
 word(0x12FE8, 0x13000)

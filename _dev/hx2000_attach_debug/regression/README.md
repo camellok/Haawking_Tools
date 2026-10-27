@@ -1,4 +1,4 @@
-# 第 1 步开发验证
+# 开发验证
 
 所有文件仅用于开发，不是正式工具运行依赖。输出放入忽略的 `../artifacts/step_1/`；不连接 Probe 或目标。
 
@@ -10,3 +10,9 @@
 - `finalize_step_1.py`：本次检查与完成记录辅助文件，仅用于第 1 步收尾；后续步骤不能运行它覆盖接续状态。
 
 结果摘要在 `../plans/step_1_report.md` 与 `step_1_result.json`。真实采集数据保留在工具 `captures/`，不放到可随发布删除的开发输出中。
+
+第 2 步：test_capture.ps1 使用 fake_capture_backend.ps1 运行隔离进程回归；test_capture_real_mi.ps1 使用真实厂商 GDB 和第 1 步合成快照，不连接设备。结果见 step_2_report.md。
+
+第 3 步：verify_offline.py 现也编译 offline_duplicate.c，夹具包含数组、指针、同名静态对象及局部变量拒绝场景。先将夹具输出到新的 artifacts/step_3 子目录，再运行 test_analyze.ps1（参数 OutputRoot、Fixture、IdeRoot）。PS5.1/7 均使用真实厂商 GDB，覆盖无 ELF、CFI 栈、变量/歧义/限定、无类型/展开、缺失/损坏内存、架构/布局/格式及输入边界，并检查源采集未改。Python 只供开发生成夹具，发布工具不依赖它。不要覆盖旧步骤的原始夹具。
+
+test_analyze_failures.ps1 + fake_analyze_backend.ps1 只用于分析端异常路径，覆盖实际 30 秒日志心跳但无响应、崩溃、拒绝退出及最终报告写入失败；参数为 OutputRoot、Capture、Elf、IdeRoot。只启动/清理本次假 GDB，版本查询仍用真实厂商 GDB，不连接硬件。

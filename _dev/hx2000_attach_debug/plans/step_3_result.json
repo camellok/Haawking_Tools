@@ -1,0 +1,514 @@
+{
+  "Step": 3,
+  "ImplementationComplete": true,
+  "HardwareAccess": false,
+  "BoardQualification": "NotVerified",
+  "NextStep": 4,
+  "PowerShell51": {
+    "Pass": true,
+    "HardwareAccess": false,
+    "PowerShell": "5.1.19041.6456",
+    "Backend": "real vendor GDB, synthetic SRAM/registers",
+    "Cases": [
+      {
+        "Case": "no_elf",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "symbols",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "variables",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "ambiguous",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "qualified",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "missing_block",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "corrupt_block",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "missing_stack",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "missing_register",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "no_debug",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "no_unwind",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "adjacent_regions",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "wrong_arch",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "wrong_layout",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "malformed_elf",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "expression",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "unknown_object",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "local_object",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "path_escape",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "overlap",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "bad_register",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "unknown_schema",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "existing_output",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "no_ide",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "inside_capture",
+        "ExitCode": 2,
+        "Pass": true
+      }
+    ]
+  },
+  "PowerShell7": {
+    "Pass": true,
+    "HardwareAccess": false,
+    "PowerShell": "7.6.5",
+    "Backend": "real vendor GDB, synthetic SRAM/registers",
+    "Cases": [
+      {
+        "Case": "no_elf",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "symbols",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "variables",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "ambiguous",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "qualified",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "missing_block",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "corrupt_block",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "missing_stack",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "missing_register",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "no_debug",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "no_unwind",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "adjacent_regions",
+        "ExitCode": 0,
+        "Pass": true
+      },
+      {
+        "Case": "wrong_arch",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "wrong_layout",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "malformed_elf",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "expression",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "unknown_object",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "local_object",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "path_escape",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "overlap",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "bad_register",
+        "ExitCode": 1,
+        "Pass": true
+      },
+      {
+        "Case": "unknown_schema",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "existing_output",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "no_ide",
+        "ExitCode": 2,
+        "Pass": true
+      },
+      {
+        "Case": "inside_capture",
+        "ExitCode": 2,
+        "Pass": true
+      }
+    ]
+  },
+  "FailurePaths": {
+    "Pass": true,
+    "HardwareAccess": false,
+    "PowerShell": "5.1.19041.6456",
+    "Cases": [
+      {
+        "Case": "crash",
+        "ExitCode": 2,
+        "DurationMs": 2236,
+        "Pass": true
+      },
+      {
+        "Case": "stall",
+        "ExitCode": 2,
+        "DurationMs": 34219,
+        "Pass": true
+      },
+      {
+        "Case": "cleanup_failure",
+        "ExitCode": 2,
+        "DurationMs": 2953,
+        "Pass": true
+      },
+      {
+        "Case": "output_failure",
+        "ExitCode": 2,
+        "DurationMs": 1061,
+        "Pass": true
+      }
+    ]
+  },
+  "FinalVariableQuery": {
+    "Status": "Complete",
+    "ExitCode": 0,
+    "VerifiedRamBytes": 16384,
+    "Stack": {
+      "Status": "BestEffort",
+      "Method": "GdbUnwind",
+      "Frames": [
+        {
+          "Address": "0x006000A0",
+          "Function": "fixture_leaf",
+          "Offset": 16,
+          "Status": "Symbolized",
+          "Level": 0,
+          "Method": "GdbUnwind_BestEffort"
+        },
+        {
+          "Address": "0x0060008C",
+          "Function": "fixture_middle",
+          "Offset": 20,
+          "Status": "Symbolized",
+          "Level": 1,
+          "Method": "GdbUnwind_BestEffort"
+        },
+        {
+          "Address": "0x00600074",
+          "Function": "fixture_root",
+          "Offset": 20,
+          "Status": "Symbolized",
+          "Level": 2,
+          "Method": "GdbUnwind_BestEffort"
+        }
+      ],
+      "StopReason": "GDB returned no further frames; this does not prove a complete call history."
+    },
+    "Variables": [
+      {
+        "Name": "fixture_counter",
+        "FileQualifier": "",
+        "Status": "Decoded",
+        "Reason": "Hexadecimal object rendering; pointers are values, not followed. Array display is bounded.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x00010010",
+            "Size": 4,
+            "Type": "volatile unsigned int"
+          }
+        ],
+        "Address": "0x00010010",
+        "Size": 4,
+        "Type": "volatile unsigned int",
+        "Value": "0xaabbccdd",
+        "RawHex": "DDCCBBAA",
+        "RawHexTruncated": false
+      },
+      {
+        "Name": "fixture_static_state",
+        "FileQualifier": "",
+        "Status": "Decoded",
+        "Reason": "Hexadecimal object rendering; pointers are values, not followed. Array display is bounded.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x00010020",
+            "Size": 4,
+            "Type": "volatile unsigned int"
+          }
+        ],
+        "Address": "0x00010020",
+        "Size": 4,
+        "Type": "volatile unsigned int",
+        "Value": "0x12345678",
+        "RawHex": "78563412",
+        "RawHexTruncated": false
+      },
+      {
+        "Name": "fixture_status",
+        "FileQualifier": "",
+        "Status": "Decoded",
+        "Reason": "Hexadecimal object rendering; pointers are values, not followed. Array display is bounded.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x00010014",
+            "Size": 8,
+            "Type": "volatile FixtureStatus"
+          }
+        ],
+        "Address": "0x00010014",
+        "Size": 8,
+        "Type": "volatile FixtureStatus",
+        "Value": "{state = 0x44, count = 0x55}",
+        "RawHex": "4400000055000000",
+        "RawHexTruncated": false
+      },
+      {
+        "Name": "fixture_array",
+        "FileQualifier": "",
+        "Status": "Decoded",
+        "Reason": "Hexadecimal object rendering; pointers are values, not followed. Array display is bounded.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x00010000",
+            "Size": 16,
+            "Type": "volatile unsigned int [4]"
+          }
+        ],
+        "Address": "0x00010000",
+        "Size": 16,
+        "Type": "volatile unsigned int [4]",
+        "Value": "{0x10, 0x20, 0x30, 0x40}",
+        "RawHex": "10000000200000003000000040000000",
+        "RawHexTruncated": false
+      },
+      {
+        "Name": "fixture_pointer",
+        "FileQualifier": "",
+        "Status": "Decoded",
+        "Reason": "Hexadecimal object rendering; pointers are values, not followed. Array display is bounded.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x0001001C",
+            "Size": 4,
+            "Type": "char *"
+          }
+        ],
+        "Address": "0x0001001C",
+        "Size": 4,
+        "Type": "char *",
+        "Value": "0x20000000",
+        "RawHex": "00000020",
+        "RawHexTruncated": false
+      }
+    ]
+  },
+  "FinalAmbiguity": {
+    "Status": "Partial",
+    "Variables": [
+      {
+        "Name": "fixture_duplicate",
+        "FileQualifier": "",
+        "Status": "Ambiguous",
+        "Reason": "Multiple objects match; rerun with -VariableFile using a candidate file.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_duplicate.c",
+            "Address": "0x00010028",
+            "Size": 4,
+            "Type": "volatile unsigned int"
+          },
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x00010024",
+            "Size": 4,
+            "Type": "volatile unsigned int"
+          }
+        ],
+        "Address": null,
+        "Size": null,
+        "Type": null,
+        "Value": null,
+        "RawHex": null,
+        "RawHexTruncated": false
+      }
+    ]
+  },
+  "FinalQualification": {
+    "Status": "Complete",
+    "Variables": [
+      {
+        "Name": "fixture_duplicate",
+        "FileQualifier": "offline_duplicate.c",
+        "Status": "Decoded",
+        "Reason": "Hexadecimal object rendering; pointers are values, not followed. Array display is bounded.",
+        "Candidates": [
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_duplicate.c",
+            "Address": "0x00010028",
+            "Size": 4,
+            "Type": "volatile unsigned int"
+          },
+          {
+            "File": "D:\\ApplicationNotes_Release\\Haawking_Tools\\_dev\\hx2000_attach_debug\\regression\\offline_fixture.c",
+            "Address": "0x00010024",
+            "Size": 4,
+            "Type": "volatile unsigned int"
+          }
+        ],
+        "Address": "0x00010028",
+        "Size": 4,
+        "Type": "volatile unsigned int",
+        "Value": "0x0",
+        "RawHex": "00000000",
+        "RawHexTruncated": false
+      }
+    ]
+  },
+  "CaptureCompatibility": [
+    {
+      "Status": "Complete",
+      "VerifiedRamBytes": 45056
+    },
+    {
+      "Status": "Complete",
+      "VerifiedRamBytes": 32768
+    }
+  ]
+}
