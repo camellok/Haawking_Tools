@@ -1,6 +1,6 @@
 # 执行接续记录
 
-更新日期：2026-10-27
+更新日期：2026-11-05
 分支：refactor/hx2000_attach_debug
 
 ## 当前检查点
@@ -8,6 +8,8 @@
 第 4 步的软件、构建、离线集成与本地候选整理已完成。
 详细结果：step_4_report.md 与 step_4_result.json；前三步记录保留。
 当前等待外部演示板验收；未访问真实硬件，不能标为全面验收通过。操作见工具 docs/hardware_validation.md。
+
+2026-11-05：用户第一次实际采集在启动阶段因等待厂商不存在的日志而超时。已以采集端 0.2.1-dev 修复为被动回环监听判断，PS5.1/7 各 16 组回归及真实 noinit 主机服务验证通过；待用户以新输出目录复测。参见 fix_20261105_server_readiness.md。用户 launch 和 IDE language.settings.xml 修改保留未提交，旧采集和 ELF 未改。
 
 ## 四步状态
 

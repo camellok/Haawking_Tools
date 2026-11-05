@@ -12,6 +12,18 @@ function Save-HxCapture($Context) {
     Write-HxJson (Join-Path $Context.Output 'manifest.json') $Context.Manifest
 }
 
+function Get-HxServerListeners($Context) {
+    # Passive OS table lookup: never connect to GDB merely to probe readiness.
+    # A GDB connection can trigger the target's gdb-attach/halt event.
+    $gdb = $false; $tcl = $false
+    foreach ($endpoint in [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners()) {
+        if (-not $endpoint.Address.Equals([Net.IPAddress]::Loopback)) { continue }
+        if ($endpoint.Port -eq $Context.GdbPort) { $gdb = $true }
+        if ($endpoint.Port -eq $Context.TclPort) { $tcl = $true }
+    }
+    return [pscustomobject]@{ Gdb=$gdb; Tcl=$tcl }
+}
+
 function Read-HxRegister($Context, [string]$Name, [string[]]$Aliases, [object]$CsrNumber = $null) {
     $entry = [ordered]@{ Name=$Name; Status='Missing'; Value=$null; Hex=$null; Error=$null }
     if ($null -ne $CsrNumber) { $entry.Number = [int]$CsrNumber }
@@ -124,7 +136,7 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.2.0-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.2.1-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
@@ -133,6 +145,7 @@ function Invoke-HxCapture {
                 SpeedKHz=$configuration.SpeedKHz; Serial=$configuration.Serial; Qualification=$configuration.Profile.VerificationStatus };
             Environment=[ordered]@{ PowerShell=$PSVersionTable.PSVersion.ToString(); IdeRoot=$tools.IdeRoot; Tools=$tools; Versions=$null };
             NoProgressTimeoutSeconds=$NoProgressTimeoutSeconds; PlannedRamBytes=$configuration.TotalBytes; ReadRamBytes=0L;
+            Connection=[ordered]@{ ReadinessMethod='PassiveLoopbackListeners'; GdbPort=$null; TclPort=$null; LastGdbListening=$false; LastTclListening=$false; ReadyObserved=$false };
             RegistersFile='registers.json'; MemoryRegions=@($configuration.Profile.RamRegions); MemoryBlocks=(New-Object 'System.Collections.Generic.List[object]');
             MissingRanges=@(); CleanupComplete=$false; StatusUpdates=0; SnapshotAtomic=$false }
         $context = [pscustomobject]@{ Output=$outputPath; Configuration=$configuration; Clock=[Diagnostics.Stopwatch]::StartNew();
@@ -158,20 +171,36 @@ function Invoke-HxCapture {
         $manifest.Environment.Versions = [ordered]@{ OpenOcd=$ocdVersion; Gdb=$gdbVersion }
         $ports = Get-HxPorts
         $context.GdbPort = $ports[0]; $context.TclPort = $ports[1]
+        $manifest.Connection.GdbPort = $context.GdbPort
+        $manifest.Connection.TclPort = $context.TclPort
+        Save-HxCapture $context
         Set-HxStage $context 'Start debug server'
         if (-not $configuration.Profile.ExitHaltVerified) { Write-Warning 'Template has no board certification yet. Exit hold will remain unverified and the result cannot be Complete.' }
-        # Keep native logs on stdout/stderr: the owned-process pump records them and observes readiness.
+        # Keep native logs on stdout/stderr; vendor 2.5.32 omits the usual listener-ready message.
         $ocdArgs = @('-c','debug_level 2',
             '-c', ('set ATTACH_TRANSPORT ' + $configuration.Transport), '-c', ('set ATTACH_SPEED_KHZ ' + $configuration.SpeedKHz))
         if ($configuration.Serial -ne '') { $ocdArgs += @('-c', ('set ATTACH_ADAPTER_SERIAL ' + $configuration.Serial)) }
         $ocdArgs += @('-f', $configuration.ConfigPath.Replace('\','/'), '-c', ('gdb_port ' + $context.GdbPort),
             '-c', ('tcl_port ' + $context.TclPort), '-c', 'init')
         $context.OpenOcd = Start-HxManagedProcess $context 'OpenOcd' $tools.OpenOcd $ocdArgs
+        $lastListenerCheck = -1000L
         while (-not $context.OpenOcd.Ready) {
             Update-HxProcesses $context
             if ($context.OpenOcd.Process.HasExited) { throw ('OpenOCD exited during startup: ' + $context.OpenOcd.Process.ExitCode) }
+            if (($context.Clock.ElapsedMilliseconds - $lastListenerCheck) -ge 200) {
+                $lastListenerCheck = $context.Clock.ElapsedMilliseconds
+                $listeners = Get-HxServerListeners $context
+                $changed = $manifest.Connection.LastGdbListening -ne $listeners.Gdb -or $manifest.Connection.LastTclListening -ne $listeners.Tcl
+                $manifest.Connection.LastGdbListening = $listeners.Gdb
+                $manifest.Connection.LastTclListening = $listeners.Tcl
+                $context.OpenOcd.Ready = $listeners.Gdb -and $listeners.Tcl
+                $manifest.Connection.ReadyObserved = $context.OpenOcd.Ready
+                if ($changed) { Save-HxCapture $context }
+            }
             Start-Sleep -Milliseconds 20
         }
+        if ($context.OpenOcd.Process.HasExited) { throw ('OpenOCD exited during startup: ' + $context.OpenOcd.Process.ExitCode) }
+        Write-Host ('Debug server listening on loopback: GDB {0}, Tcl {1}.' -f $context.GdbPort, $context.TclPort)
         Set-HxProgress $context
         Set-HxStage $context 'Connect and halt'
         $context.Gdb = Start-HxManagedProcess $context 'Gdb' $tools.Gdb @('-nx','-q','--interpreter=mi2')

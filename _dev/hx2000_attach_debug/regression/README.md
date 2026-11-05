@@ -18,3 +18,5 @@
 test_analyze_failures.ps1 + fake_analyze_backend.ps1 只用于分析端异常路径，覆盖实际 30 秒日志心跳但无响应、崩溃、拒绝退出及最终报告写入失败；参数为 OutputRoot、Capture、Elf、IdeRoot。只启动/清理本次假 GDB，版本查询仍用真实厂商 GDB，不连接硬件。
 
 第 4 步：build_demos.py 在独立复制的 Eclipse 配置/工作区/源码中调用原厂 CDT，实际生成链接共享源码的 Makefile 并构建两芯片、两模式；不改 IDE 安装和用户项目配置。create_demo_snapshots.py 从生成 ELF 的实际反汇编调用点/栈布局构造明确标记为 SYNTHETIC 的数据，不是模拟器或执行证据。test_demo_integration.ps1 用扩展假采集后端读出这些数据，再由真实 GDB 分析，测试采集格式闭环；可指定 ToolRoot 指向无 demos/_dev 的独立副本。package_candidate.py 生成本地完整/精简候选与 SHA256，不发布、不捆绑 IDE、不带用户 launch 未提交自定义。
+
+2026-11-05：test_capture.ps1 增加无就绪日志/虚假就绪日志用例；假服务器真实绑定两个回环监听端口。短超时调整为 5 秒以避开冷启动 PowerShell 版本查询的时序噪声，产品默认仍为 120 秒。test_native_listener.ps1 以真实 OpenOCD 的 noinit、无 adapter/target 配置启动纯主机 Tcl 服务，验证无标准成功日志时端口仍可工作，并走正常清理路径；它不会初始化 Probe 或访问芯片。结果放 artifacts/20261105_startup_fix。

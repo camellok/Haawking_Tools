@@ -117,7 +117,6 @@ function Start-HxManagedProcess($Context, [string]$Kind, [string]$FileName, [str
 function Read-HxLine($Context, $Backend, [string]$Line, [string]$Stream) {
     $Backend.Log.WriteLine(('{0:o} {1} {2}' -f [DateTime]::UtcNow, $Stream, $Line))
     if ($Backend.Kind.EndsWith('Version') -and $Backend.Text.Length -lt 65536) { $null = $Backend.Text.AppendLine($Line) }
-    if ($Backend.Kind -eq 'OpenOcd' -and $Line -match ('Listening on port ' + $Context.GdbPort + '\b.*gdb')) { $Backend.Ready = $true }
     if ($Backend.Kind -ne 'Gdb' -or $Stream -ne 'stdout') { return }
     if ($Line -match '^(\d+)\^([a-z-]+)(?:,(.*))?$') {
         if ($Matches[1] -eq $Backend.PendingToken) {
@@ -223,8 +222,12 @@ function Stop-HxBackends($Context) {
             if (-not $connection.AsyncWaitHandle.WaitOne(500)) { throw 'Control port did not respond.' }
             $client.EndConnect($connection)
             $client.SendTimeout = 500
+            $client.ReceiveTimeout = 500
             $bytes = [Text.Encoding]::ASCII.GetBytes('shutdown' + [char]26)
             $client.GetStream().Write($bytes, 0, $bytes.Length)
+            # Let Tcl consume shutdown and finish its reply before closing the socket.
+            # A peer close here can race the vendor's final write and produce a nonzero exit.
+            try { $null = $client.GetStream().ReadByte() } catch { }
         } catch { $clean = $false }
         finally { $client.Close() }
     }

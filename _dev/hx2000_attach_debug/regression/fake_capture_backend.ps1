@@ -9,7 +9,9 @@ if ($Kind -eq 'GdbVersion') { [Console]::Out.WriteLine('GNU gdb (fixture) 12.1')
 if ($Kind -eq 'OpenOcd') {
     $listener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $TclPort)
     $listener.Start()
-    [Console]::Error.WriteLine(('Info : Listening on port {0} for gdb connections' -f $GdbPort))
+    $gdbListener = New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback, $GdbPort)
+    if ($Scenario -ne 'log_only') { $gdbListener.Start() }
+    if ($Scenario -ne 'no_ready_log') { [Console]::Error.WriteLine(('Info : Listening on port {0} for gdb connections' -f $GdbPort)) }
     try {
         while ($true) {
             if ($listener.Pending()) {
@@ -28,7 +30,7 @@ if ($Kind -eq 'OpenOcd') {
             }
             Start-Sleep -Milliseconds 10
         }
-    } finally { $listener.Stop() }
+    } finally { $listener.Stop(); $gdbListener.Stop() }
     exit 0
 }
 if ($Kind -ne 'Gdb') { throw 'Unknown fake backend kind.' }

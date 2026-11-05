@@ -50,13 +50,14 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($DefaultTimeoutProbeOnly) { @('stall') } else { @('complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($DefaultTimeoutProbeOnly) { @('stall') } else { @('no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
         $out = Join-Path $OutputRoot ('captures/' + $scenario)
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -eq 'stall') { 1 } else { 8 }
+        # Five seconds keeps the synthetic timeout short without timing out a cold PowerShell startup/version query.
+        $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -in @('stall','log_only')) { 5 } else { 8 }
         $caseConfig = if ($scenario -eq 'hx2800137') { Join-Path $tool 'configs/templates/hx2800137/attach.cfg' } elseif ($scenario -eq 'user_config') { $userConfig } else { $config }
         if ($scenario -eq 'unverified') {
             & $module { $script:HxForceUnverifiedForTest = $true }
@@ -86,9 +87,9 @@ try {
             }
         }
         $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-        $expectCode = switch ($scenario) { 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        $expectCode = switch ($scenario) { 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
         if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
-        if ($scenario -in @('complete','flood','hx2800137','user_config')) {
+        if ($scenario -in @('no_ready_log','complete','flood','hx2800137','user_config')) {
             $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
             if ($result.ReadRamBytes -ne $expectedBytes -or -not $result.CleanupComplete -or -not $result.ExitHoldVerified) { throw 'Incomplete complete-case result.' }
         }
@@ -97,7 +98,7 @@ try {
         }
         if ($scenario -in @('stall','crash')) {
             if ($result.ReadRamBytes -ne 1024) { throw 'Partial data was lost.' }
-            $maxMs = if ($DefaultTimeoutProbeOnly) { 132000 } else { 10000 }
+            $maxMs = if ($DefaultTimeoutProbeOnly) { 132000 } else { 20000 }
             if ($scenario -eq 'stall' -and $clock.ElapsedMilliseconds -gt $maxMs) { throw 'No-progress path was not bounded.' }
             if ($DefaultTimeoutProbeOnly -and ($clock.ElapsedMilliseconds -lt 120000 -or $manifest.StatusUpdates -lt 100)) { throw 'Default timeout/UI cadence was not exercised.' }
         }
@@ -109,6 +110,10 @@ try {
             if($missingBytes -ne ($manifest.PlannedRamBytes - $result.ReadRamBytes)) { throw 'Missing range accounting is inconsistent.' }
         }
         if ($scenario -eq 'not_halted' -and $manifest.MemoryBlocks.Count -ne 0) { throw 'Memory read without confirmed halt.' }
+        if ($scenario -eq 'no_ready_log') {
+            if (-not $manifest.Connection.ReadyObserved -or (Get-Content (Join-Path $out 'logs/OpenOcd.log') -Raw) -match 'Listening on port') { throw 'Readiness still depends on a log message.' }
+        }
+        if ($scenario -eq 'log_only' -and ($state.Calls.Contains('Gdb') -or $manifest.Connection.ReadyObserved -or -not $manifest.Connection.LastTclListening -or $manifest.Connection.LastGdbListening)) { throw 'A readiness log was trusted without an actual GDB listener.' }
         if ($scenario -eq 'unsupported' -and $state.Calls.Contains('OpenOcd')) { throw 'Unsupported version reached target backend.' }
         foreach ($block in @($manifest.MemoryBlocks | Where-Object {$_.Status -eq 'Read'})) {
             $path = Join-Path $out $block.File
