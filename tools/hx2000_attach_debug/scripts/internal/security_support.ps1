@@ -1,5 +1,6 @@
 function Read-HxSecurityWord($Context, [long]$Address) {
-    $reply = Assert-HxMi $Context ('-interpreter-exec console "monitor mdw 0x{0:X8} 1"' -f $Address)
+    $reply = Invoke-HxMonitor $Context ('mdw 0x{0:X8} 1' -f $Address)
+    if (-not $reply.Success) { throw 'DCSM read failed.' }
     $pattern = '(?im)^\s*(?:0x)?' + ('{0:x8}' -f $Address) + ':\s*(?:0x)?([0-9a-f]{8})\s*$'
     $match = [regex]::Match($reply.Console, $pattern)
     if (-not $match.Success) { throw 'DCSM read did not return exactly one expected word.' }
@@ -16,16 +17,10 @@ function Invoke-HxSecurity($Context) {
     $records = $Context.Manifest.Security.Zones
     foreach ($zone in $metadata.Zones) {
         $control = Read-HxSecurityWord $Context ($zone.Base + 0x30)
-        $records.Add([ordered]@{ Zone=$zone.Name; Before=('0x{0:X8}' -f $control); After=$null; LinkPointer=$null; ZsbAddress=$null;
+        $records.Add([ordered]@{ Zone=$zone.Name; Before=('0x{0:X8}' -f $control); AfterLatch=$null; After=$null; LinkPointer=$null; ZsbAddress=$null;
             Status=$(if (Test-HxSecurityOpen $control $metadata) {'AlreadyOpen'} else {'Protected'}); Attempted=$false })
     }
     Save-HxCapture $Context
-    # Check every required credential before the first authentication write.
-    foreach ($record in $records) {
-        if ($record.Status -eq 'Protected' -and -not $Context.Configuration.Passwords.ContainsKey($record.Zone)) {
-            throw ('DCSM ' + $record.Zone + ' is protected. Configure ATTACH_PASSWORD_FILE with this zone before capture. No unlock attempted.')
-        }
-    }
     if (@($records | Where-Object { $_.Status -eq 'Protected' }).Count -eq 0) { return }
     Set-HxStage $Context 'Authenticate DCSM'
     # Suppress both streams and host command logging until backend disposal.
@@ -33,6 +28,7 @@ function Invoke-HxSecurity($Context) {
     $Context.SuppressBackendLogs = $true
     $Context.Manifest.Security.BackendLogsSuppressed = $true
     foreach ($backend in $Context.Backends) { $backend.Log.WriteLine('Backend logging disabled for credential confidentiality.'); $backend.Log.Flush() }
+    $credentialError = $null
     try {
         # Host attach cannot assume that boot ROM has loaded OTP shadow pointers.
         # The vendor debugger reads all three physical pointers before using LINKPOINTER.
@@ -44,10 +40,6 @@ function Invoke-HxSecurity($Context) {
         }
         for ($index = 0; $index -lt $metadata.Zones.Count; $index++) {
             $zone = $metadata.Zones[$index]; $record = $records[$index]
-            if ($record.Status -eq 'AlreadyOpen') { continue }
-            $record.Attempted = $true
-            $record.Status = 'AuthenticationInProgress'
-            Save-HxCapture $Context
             $link = Read-HxSecurityWord $Context $zone.Base
             $record.LinkPointer = '0x{0:X8}' -f $link
             $zsb = [long]$zone.OtpBase + 0x40
@@ -58,11 +50,45 @@ function Invoke-HxSecurity($Context) {
                 }
             }
             $record.ZsbAddress = '0x{0:X8}' -f $zsb
-            foreach ($offset in $metadata.ZsbReadOffsets) { $null = Read-HxSecurityWord $Context ($zsb + $offset) }
-            for ($word = 0; $word -lt 4; $word++) {
-                $command = '-interpreter-exec console "monitor mww 0x{0:X8} 0x{1}"' -f ($zone.Base + 0x20 + 4 * $word), $Context.Configuration.Passwords[$zone.Name][$word]
-                $null = Assert-HxMi $Context $command
+        }
+        # Native ordering is cross-zone: configurations of BOTH zones, then
+        # password latches of BOTH zones, before any KEY write. Keep the latch
+        # reads in one control request; never expose their returned words.
+        $latchCommands = @()
+        foreach ($field in @('ZsbConfigOffsets','ZsbPasswordOffsets')) {
+            foreach ($record in $records) {
+                $zsb = [Convert]::ToInt64($record.ZsbAddress.Substring(2),16)
+                foreach ($offset in $metadata[$field]) { $latchCommands += 'mdw 0x{0:X8} 1' -f ($zsb+$offset) }
             }
+        }
+        $latchReply = Invoke-HxMonitor $Context ($latchCommands -join '; ')
+        if (-not $latchReply.Success) { throw 'DCSM latch initialization failed.' }
+        for ($index=0; $index -lt $metadata.Zones.Count; $index++) {
+            $control = Read-HxSecurityWord $Context ($metadata.Zones[$index].Base+0x30)
+            $record = $records[$index]
+            $record.AfterLatch = '0x{0:X8}' -f $control
+            $record.Status = if (Test-HxSecurityOpen $control $metadata) {'AlreadyOpen'} else {'Protected'}
+        }
+        Save-HxCapture $Context
+        # Only now are security shadows valid. Require all necessary keys before
+        # the first write, but allow password-free capture of zones opened by reads.
+        foreach ($record in $records) {
+            if ($record.Status -eq 'Protected' -and -not $Context.Configuration.Passwords.ContainsKey($record.Zone)) {
+                $credentialError = 'DCSM ' + $record.Zone + ' is protected. Configure ATTACH_PASSWORD_FILE with this zone. No KEY write attempted.'
+                throw $credentialError
+            }
+        }
+        for ($index=0; $index -lt $metadata.Zones.Count; $index++) {
+            $zone=$metadata.Zones[$index]; $record=$records[$index]
+            if ($record.Status -eq 'AlreadyOpen') { $record.After=$record.AfterLatch; continue }
+            $record.Attempted=$true; $record.Status='AuthenticationInProgress'
+            Save-HxCapture $Context
+            $keyCommands=@()
+            for ($word = 0; $word -lt 4; $word++) {
+                $keyCommands += 'mww 0x{0:X8} 0x{1}' -f ($zone.Base+0x20+4*$word),$Context.Configuration.Passwords[$zone.Name][$word]
+            }
+            $keyReply = Invoke-HxMonitor $Context ($keyCommands -join '; ')
+            if (-not $keyReply.Success) { throw 'DCSM KEY write failed.' }
             $control = Read-HxSecurityWord $Context ($zone.Base + 0x30)
             $record.After = '0x{0:X8}' -f $control
             if (-not (Test-HxSecurityOpen $control $metadata)) {
@@ -72,14 +98,14 @@ function Invoke-HxSecurity($Context) {
             $record.Status = 'Unlocked'
             Save-HxCapture $Context
         }
-        # GDB may have cached inaccessible registers during its initial connection.
-        $null = Assert-HxMi $Context '-interpreter-exec console "maintenance flush register-cache"'
         $Context.RegisterRefreshRequired = $true
     } catch {
         foreach ($record in $records) { if ($record.Status -eq 'AuthenticationInProgress') { $record.Status = 'Failed' } }
-        throw 'DCSM authentication failed or timed out. Capture stopped; no reset, erase or automatic retry was performed. Check local credentials and zone status.'
+        if ($credentialError) { throw $credentialError }
+        throw 'DCSM authentication failed or timed out. Capture stopped; no reset, erase or automatic retry was performed. Check zone status and vendor authentication prerequisites.'
     } finally {
         $command = $null
+        $keyCommands = $null; $keyReply = $null; $latchCommands = $null; $latchReply = $null
         $Context.Configuration.Passwords.Clear()
     }
 }

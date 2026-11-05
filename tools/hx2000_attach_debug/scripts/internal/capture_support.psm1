@@ -149,7 +149,7 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.3.1-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.3.2-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
@@ -216,7 +216,12 @@ function Invoke-HxCapture {
         if ($context.OpenOcd.Process.HasExited) { throw ('OpenOCD exited during startup: ' + $context.OpenOcd.Process.ExitCode) }
         Write-Host ('Debug server listening on loopback: GDB {0}, Tcl {1}.' -f $context.GdbPort, $context.TclPort)
         Set-HxProgress $context
-        Set-HxStage $context 'Connect and halt'
+        Set-HxStage $context 'Halt before authentication'
+        Test-HxHalt $context
+        $manifest.Target.HaltBeforeExit = $true
+        Save-HxCapture $context
+        Invoke-HxSecurity $context
+        Set-HxStage $context 'Connect GDB after authentication'
         $context.Gdb = Start-HxManagedProcess $context 'Gdb' $tools.Gdb @('-nx','-q','--interpreter=mi2')
         foreach ($command in @('-gdb-set pagination off','-gdb-set confirm off','-gdb-set auto-load off',
             '-gdb-set remotetimeout 10','-gdb-set architecture riscv:rv32')) { $null = Assert-HxMi $context $command }
@@ -225,7 +230,7 @@ function Invoke-HxCapture {
         Test-HxHalt $context
         $manifest.Target.HaltBeforeExit = $true
         Save-HxCapture $context
-        Invoke-HxSecurity $context
+        if ($context.RegisterRefreshRequired) { $null = Assert-HxMi $context '-interpreter-exec console "maintenance flush register-cache"' }
         Set-HxStage $context 'Read registers'
         $names = Assert-HxMi $context '-data-list-register-names'
         $context.RegisterNames = Get-HxRegisterNames $names.Payload
@@ -254,6 +259,7 @@ function Invoke-HxCapture {
         if ($null -ne $context) {
             try { Set-HxStage $context 'Close owned backends' } catch { $clean = $false }
             try { $clean = Stop-HxBackends $context } catch { $clean = $false; if (-not $fatal) { $fatal = $_.Exception.Message } }
+            if (-not $clean -and -not $fatal) { $fatal='Owned backend cleanup failed; inspect manifest CleanupDiagnostics.' }
             $manifest.CleanupComplete = $clean
             $manifest.Target.HaltBeforeExit = $context.HaltConfirmed
             $manifest.Target.ExitHoldVerified = $clean -and $context.HaltConfirmed -and $configuration.Profile.ExitHaltVerified
@@ -261,8 +267,9 @@ function Invoke-HxCapture {
             $manifest.Error = $fatal
             $missingRegisters = @(@($registers.Pc) + @($registers.Gpr.ToArray()) + @($registers.Csrs.ToArray()) | Where-Object { $null -eq $_ -or $_.Status -ne 'Read' }).Count
             if ($registers.Pc.Status -eq 'Read' -and $registers.Pc.Value -eq 0 -and
-                @($registers.Gpr | Where-Object { $_.Status -ne 'Read' -or $_.Value -ne 0 }).Count -eq 0) {
-                $manifest.ReadbackWarnings = @('PC and all GPRs are zero. Transfer success does not establish valid application state; check debug access/security and boot state. Raw values are preserved.')
+                (($registers.Gpr[2].Status -eq 'Read' -and $registers.Gpr[2].Value -eq 0) -or
+                @($registers.Gpr | Where-Object { $_.Status -ne 'Read' -or $_.Value -ne 0 }).Count -eq 0)) {
+                $manifest.ReadbackWarnings = @('PC and SP (or all GPRs) are zero. Transfer success does not establish valid application state; check debug access/security and boot state. Raw values are preserved.')
                 Write-Warning $manifest.ReadbackWarnings[0]
             }
             if ($fatal -or -not $clean -or -not $context.HaltConfirmed) { $manifest.Status='Failed'; $manifest.ExitCode=2 }

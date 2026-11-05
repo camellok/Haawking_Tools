@@ -50,7 +50,7 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($AuthChecksOnly) { @('auth_success','auth_137','auth_link025','auth_link137','auth_one_open','auth_rejected','auth_missing','auth_timeout') } elseif ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($AuthChecksOnly) { @('auth_success','auth_137','auth_link025','auth_link137','auth_one_open','auth_rejected','auth_missing','auth_timeout') } elseif ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
@@ -95,7 +95,7 @@ try {
             }
         }
         $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-        $expectCode = switch ($scenario) { 'auth_link025' {0} 'auth_link137' {0} 'auth_success' {0} 'auth_137' {0} 'auth_one_open' {0} 'vendor_csr_names' {0} 'zero_readback' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        $expectCode = switch ($scenario) { 'auth_link025' {0} 'auth_link137' {0} 'auth_success' {0} 'auth_137' {0} 'auth_one_open' {0} 'vendor_csr_names' {0} 'zero_readback' {1} 'zero_pc_sp' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
         if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
         if ($scenario -in @('no_ready_log','complete','flood','hx2800137','user_config')) {
             $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
@@ -122,7 +122,7 @@ try {
             $regs=Get-Content (Join-Path $out 'registers.json') -Raw|ConvertFrom-Json
             if ($manifest.MissingRegisterCount -ne 0 -or $regs.Csrs[3].GdbName -ne 'hx_mepc') { throw 'Vendor CSR alias lookup failed.' }
         }
-        if ($scenario -eq 'zero_readback' -and ($manifest.ReadbackWarnings.Count -ne 1 -or $manifest.MissingRegisterCount -ne 0 -or $result.ReadRamBytes -ne 45056)) { throw 'Suspicious readback was silently certified or raw bytes lost.' }
+        if ($scenario -in @('zero_readback','zero_pc_sp') -and ($manifest.ReadbackWarnings.Count -ne 1 -or $manifest.MissingRegisterCount -ne 0 -or $result.ReadRamBytes -ne 45056)) { throw 'Suspicious readback was silently certified or raw bytes lost.' }
         if ($scenario -eq 'no_ready_log') {
             if (-not $manifest.Connection.ReadyObserved -or (Get-Content (Join-Path $out 'logs/OpenOcd.log') -Raw) -match 'Listening on port') { throw 'Readiness still depends on a log message.' }
         }
@@ -136,9 +136,10 @@ try {
             foreach ($evidence in Get-ChildItem -LiteralPath $out -File -Recurse) {
                 if ($evidence.Extension -ne '.bin' -and [IO.File]::ReadAllText($evidence.FullName) -match 'A1B2C3D4|11223344|55667788|99AABBCC|1234ABCD|ABCDEF12|98765432|FEDCBA98') { throw 'Credential leaked into evidence.' }
             }
+            if ($result.ExitCode -ne 0 -and $state.Calls.Contains('Gdb')) { throw 'GDB accessed protected core registers before authentication.' }
             $tracePath = Join-Path $out 'auth_trace.txt'
             if ($scenario -eq 'auth_missing') {
-                if (Test-Path $tracePath) { throw 'Authentication began before all required keys were available.' }
+                if (@(Get-Content $tracePath | Where-Object {$_ -like 'write *'}).Count -ne 0) { throw 'KEY write began before all required credentials were available.' }
                 if ($result.ReadRamBytes -ne 0) { throw 'Captured protected RAM.' }
             } else {
                 $trace = @(Get-Content $tracePath)
@@ -153,9 +154,15 @@ try {
                 foreach ($offset in $setup1) { $expected += 'read {0:X8}' -f ($otp+$offset) }
                 foreach ($offset in $setup2) { $expected += 'read {0:X8}' -f ($otp+0x400+$offset) }
                 $expected += 'read {0:X8}' -f $base
-                foreach ($offset in $(if ($scenario -in @('auth_137','auth_link137')) {@(0,4,8,12,16,20,24,28,32,36,40,44)} else {@(0,4,8,12,16,20,24,28)})) { $expected += 'read {0:X8}' -f ($zsb+$offset) }
+                $secondBase=if($scenario -in @('auth_137','auth_link137')){$base+0x80}else{$base+0x50}
+                $expected += 'read {0:X8}' -f $secondBase
+                $configOffsets=if($scenario -in @('auth_137','auth_link137')){@(16,20,24,28,32,36,40,44)}else{@(0,4,8,12)}
+                $passwordOffsets=if($scenario -in @('auth_137','auth_link137')){@(0,4,8,12)}else{@(16,20,24,28)}
+                foreach($offsetGroup in @(@{Offsets=$configOffsets},@{Offsets=$passwordOffsets})) {
+                    foreach($block in @($zsb,($zsb+0x400))) {foreach($offset in $offsetGroup.Offsets){$expected += 'read {0:X8}' -f ($block+$offset)}}
+                }
                 foreach ($offset in @(0x20,0x24,0x28,0x2c)) { $expected += 'write {0:X8}' -f ($base+$offset) }
-                $count = if ($scenario -eq 'auth_timeout') {28} elseif ($scenario -in @('auth_137','auth_link137')) {38} else {31}
+                $count = if ($scenario -eq 'auth_timeout') {$expected.Count-3} else {$expected.Count}
                 if (($trace[0..($count-1)] -join ',') -cne ($expected[0..($count-1)] -join ',')) { throw 'Authentication address/ordering differs from SDK.' }
                 $expectedWrites = switch ($scenario) {'auth_timeout' {1} 'auth_rejected' {4} 'auth_one_open' {4} default {8}}
                 if (@($trace | Where-Object {$_ -like 'write *'}).Count -ne $expectedWrites) { throw 'Unexpected authentication writes/retry.' }

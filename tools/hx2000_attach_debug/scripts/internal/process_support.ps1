@@ -206,30 +206,72 @@ function Assert-HxMi($Context, [string]$Command) {
 
 function Test-HxHalt($Context) {
     $Context.HaltConfirmed = $false
-    $null = Assert-HxMi $Context '-interpreter-exec console "monitor halt"'
-    $result = Assert-HxMi $Context '-interpreter-exec console "monitor targets"'
+    $halt = Invoke-HxMonitor $Context 'halt'
+    if (-not $halt.Success) { throw 'Target halt command failed.' }
+    $result = Invoke-HxMonitor $Context 'targets'
+    if (-not $result.Success) { throw 'Target state query failed.' }
     $name = [regex]::Escape($Context.Configuration.Profile.TargetName)
     if ($result.Console -notmatch ('(?m)\b' + $name + '\b[^\r\n]*\bhalted\s*$')) { throw 'The selected target was not confirmed halted.' }
     $Context.HaltConfirmed = $true
 }
 
+function Invoke-HxMonitor($Context, [string]$Command) {
+    # Tcl control does not establish a GDB connection or read protected core registers.
+    # All callers supply maintained commands and validated numeric literals.
+    if (-not $Context.PSObject.Properties['ControlClient']) { $Context | Add-Member -NotePropertyName ControlClient -NotePropertyValue $null }
+    if ($null -eq $Context.ControlClient) {
+        $Context.ControlClient = New-Object Net.Sockets.TcpClient
+        $client = $Context.ControlClient
+        $connect = $client.BeginConnect('127.0.0.1', $Context.TclPort, $null, $null)
+        while (-not $connect.IsCompleted) { Update-HxProcesses $Context; Start-Sleep -Milliseconds 20 }
+        $client.EndConnect($connect)
+        $client.SendTimeout = 1000
+    }
+    $client = $Context.ControlClient
+        $request = 'set hx_rc [catch {capture {' + $Command + '}} hx_reply]; format "%d\n%s" $hx_rc $hx_reply'
+        $bytes = [Text.Encoding]::ASCII.GetBytes($request + [char]26)
+        $stream = $client.GetStream()
+        $stream.Write($bytes, 0, $bytes.Length)
+        $buffer = New-Object byte[] 4096
+        $reply = New-Object Text.StringBuilder
+        while ($true) {
+            $read = $stream.ReadAsync($buffer, 0, $buffer.Length)
+            while (-not $read.IsCompleted) { Update-HxProcesses $Context; Start-Sleep -Milliseconds 20 }
+            $count = $read.GetAwaiter().GetResult()
+            if ($count -eq 0) { throw 'Control connection closed before its response.' }
+            $null = $reply.Append([Text.Encoding]::UTF8.GetString($buffer, 0, $count))
+            if ($reply.Length -gt 65536) { throw 'Control response exceeded its limit.' }
+            if ($reply.ToString().IndexOf([char]26) -ge 0) { break }
+        }
+        $text = $reply.ToString().TrimEnd([char]26).Replace("`r",'')
+        $match = [regex]::Match($text, '^(\d+)\n(.*)$', [Text.RegularExpressions.RegexOptions]::Singleline)
+        if (-not $match.Success) { throw 'Malformed control response.' }
+        Set-HxProgress $Context
+        return [pscustomobject]@{ Success=($match.Groups[1].Value -eq '0'); Console=$match.Groups[2].Value }
+}
+
 function Stop-HxBackends($Context) {
     $clean = $true
+    $diagnostics=New-Object 'System.Collections.Generic.List[object]'
     if ($null -ne $Context.Gdb -and -not $Context.Gdb.Process.HasExited) {
         if ($Context.Connected) {
             try {
                 $reply = Invoke-HxMi $Context '-target-disconnect' -Cleanup
-                if (-not $reply.Success) { $clean = $false }
-            } catch { $clean = $false }
+                if (-not $reply.Success) { $clean = $false; $diagnostics.Add(@{Step='GdbDisconnect';Status='Rejected'}) }
+            } catch { $clean = $false; $diagnostics.Add(@{Step='GdbDisconnect';Status='Exception'}) }
         }
-        try { $null = Invoke-HxMi $Context '-gdb-exit' -Cleanup } catch { $clean = $false }
+        try { $null = Invoke-HxMi $Context '-gdb-exit' -Cleanup } catch { $clean = $false; $diagnostics.Add(@{Step='GdbExit';Status='Exception'}) }
     }
     if ($null -ne $Context.OpenOcd -and -not $Context.OpenOcd.Process.HasExited) {
-        $client = New-Object Net.Sockets.TcpClient
+        $client = if ($Context.PSObject.Properties['ControlClient'] -and $null -ne $Context.ControlClient) {
+            $Context.ControlClient
+        } else { New-Object Net.Sockets.TcpClient }
         try {
-            $connection = $client.BeginConnect('127.0.0.1', $Context.TclPort, $null, $null)
-            if (-not $connection.AsyncWaitHandle.WaitOne(500)) { throw 'Control port did not respond.' }
-            $client.EndConnect($connection)
+            if (-not $client.Connected) {
+                $connection = $client.BeginConnect('127.0.0.1', $Context.TclPort, $null, $null)
+                if (-not $connection.AsyncWaitHandle.WaitOne(500)) { throw 'Control port did not respond.' }
+                $client.EndConnect($connection)
+            }
             $client.SendTimeout = 500
             $client.ReceiveTimeout = 500
             $bytes = [Text.Encoding]::ASCII.GetBytes('shutdown' + [char]26)
@@ -237,8 +279,11 @@ function Stop-HxBackends($Context) {
             # Let Tcl consume shutdown and finish its reply before closing the socket.
             # A peer close here can race the vendor's final write and produce a nonzero exit.
             try { $null = $client.GetStream().ReadByte() } catch { }
-        } catch { $clean = $false }
-        finally { $client.Close() }
+        } catch { $clean = $false; $diagnostics.Add(@{Step='OpenOcdShutdown';Status='Exception'}) }
+        finally {
+            $client.Close()
+            if ($Context.PSObject.Properties['ControlClient']) { $Context.ControlClient=$null }
+        }
     }
     $deadline = $Context.Clock.ElapsedMilliseconds + 2000
     while ($Context.Clock.ElapsedMilliseconds -lt $deadline) {
@@ -251,10 +296,12 @@ function Stop-HxBackends($Context) {
         try {
             if (-not $backend.Process.HasExited) {
                 $clean = $false
+                $diagnostics.Add(@{Step=$backend.Kind;Status='ForcedTermination'})
                 $backend.Process.Kill()
                 $null = $backend.Process.WaitForExit(500)
             }
             if ($backend.Kind -eq 'OpenOcd' -and $backend.Process.HasExited -and $backend.Process.ExitCode -ne 0) { $clean = $false }
+            if ($backend.Process.HasExited) { $diagnostics.Add(@{Step=$backend.Kind;Status='Exited';ExitCode=$backend.Process.ExitCode}) }
         } catch { $clean = $false }
     }
     try { Update-HxProcesses $Context -IgnoreTimeout } catch { $clean = $false }
@@ -263,5 +310,10 @@ function Stop-HxBackends($Context) {
         try { $backend.Process.Dispose() } catch { $clean = $false }
         $backend.Disposed = $true
     }
+    if ($Context.PSObject.Properties['ControlClient'] -and $null -ne $Context.ControlClient) {
+        $Context.ControlClient.Close()
+        $Context.ControlClient=$null
+    }
+    if ($Context.PSObject.Properties['Manifest']) { $Context.Manifest.CleanupDiagnostics=$diagnostics.ToArray() }
     return $clean
 }

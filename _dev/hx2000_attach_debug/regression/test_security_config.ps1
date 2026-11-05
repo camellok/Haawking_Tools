@@ -37,7 +37,7 @@ try {
         $registerHeader = [IO.File]::ReadAllText((Join-Path $sdkRoot 'inc/hw_dcsm.h'))
         for ($i=0; $i -lt 4; $i++) {
             $match = [regex]::Match($header, ('#define\s+DCSM_O_Z1_CSMPSWD' + $i + '\s+0x([0-9a-fA-F]+)U'))
-            if (-not $match.Success -or $profile.Security.ZsbReadOffsets -notcontains [Convert]::ToInt32($match.Groups[1].Value,16)) { throw ('SDK password offset mismatch: ' + $chip) }
+            if (-not $match.Success -or $profile.Security.ZsbPasswordOffsets[$i] -ne [Convert]::ToInt32($match.Groups[1].Value,16)) { throw ('SDK password offset mismatch: ' + $chip) }
         }
         for ($i=1; $i -le 3; $i++) {
             $match = [regex]::Match($registerHeader, ('#define\s+DCSM_O_(?:B0_)?Z1OTP_LINKPOINTER' + $i + '\s+0x([0-9a-fA-F]+)U'))

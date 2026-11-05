@@ -5,6 +5,8 @@
 
 ## 当前检查点
 
+2026-11-05 15:15 最新停止点：用户明确“先保存进度，稍后再做”，不再操作硬件，不自动重试、复位、恢复运行。0.3.2-dev 正式脚本已完成双区跨区锁存读取、Tcl 先认证后 GDB、同一持久 Tcl 连接 shutdown、PC/SP 同时零值警告、清理阶段诊断。板上最新 auth_before_gdb_002 两区CR=60、45056/45056字节、Halt=true、Cleanup=true、OpenOCD/GDB退出码均0、Partial/1；但PC/SP=0且应用RAM为零，有效现场回读仍未通过。IDE密码8字段与本地文件均一致；用户确认正常IDE调试可停main读变量，但launch自定义otherInitCommands含probe/reset init/unlock，所以不能视为无复位Attach已成功。演示没有外部运行指示。下一步等待用户正常IDE启动、确认变量有效、继续运行并结束调试、保持供电和USB不重新上电后，由capture接管这一已知运行状态。用户尚未准备，不能擅自恢复测试。完整证据见 fix_20261105_cross_zone_attach.md。
+
 2026-11-05 14:24 接续：用户填写密码后实际执行 auth_001，Zone1 CR 从8到0，未开放。静态对照 native hxs320f280025c_edb_unlock 并通过只读实测发现 OTP shadow LinkPointer 未加载：读三个物理 OTP 指针后从 e0000000 变为 Zone1 fffffff0、Zone2 ffffffff。修正后 auth_002 的 Zone1 ZSB=7a00c0、CR=40（ARMED但UNSECURE未置位），停止，未尝试Zone2，0字节应用数据，Halt和清理true。用户已被异步询问确认当前有效Zone1密码/KEY字序；截至写入尚未回复，不再板上尝试。最新代码补齐其他native前置OTP读取及双型号ZSB读取、修正137密码字偏移0..c，PS5/7各8认证用例及13输入/SDK常量检查通过；完整前置修正尚待下一次板上验证。初版548865a并非可用板上认证结果，不能宣称全零问题已解决。详见 fix_20261105_otp_shadow.md。用户新增的137 launch也应保留未提交。
 
 2026-11-05 最新：用户已授权板上 capture/analyze 并确认芯片有密码，批准 cfg 引用独立本地密码文件。采集端 0.3.0-dev 已接入双型号 DCSM 状态检查、SDK dummy read/KEY 写入、认证结果复查、认证日志关闭及 GDB/OpenOCD 缓存刷新。无密码的真实 HX280025 检查已完成：两个 CR 均 0x8，未尝试认证，0 字节应用 SRAM，退出 Halt=true、清理=true。密码占位文件与板卡 cfg 已在 configs/user 建好，等待用户在本地填写后继续真实解锁和 capture/analyze，不能宣称全零回读已解决。详见 feature_20261105_dcsm_auth.md。以下四步记录为历史检查点，后续授权以本段为准。

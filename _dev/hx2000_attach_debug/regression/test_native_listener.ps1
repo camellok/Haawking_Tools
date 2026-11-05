@@ -35,13 +35,17 @@ try {
             while($answer.IndexOf([char]26) -lt 0){$count=$client.GetStream().Read($buffer,0,$buffer.Length);if($count -eq 0){throw 'Missing Tcl response.'};$answer += [Text.Encoding]::ASCII.GetString($buffer,0,$count)}
             if($answer -ne ('2'+[char]26)){throw 'Unexpected host-only expression response.'}
             $client.Close();$client=$null
+            $controlOk=Invoke-HxMonitor $context 'echo HX_MONITOR_OK'
+            $controlError=Invoke-HxMonitor $context 'error HX_MONITOR_EXPECTED_ERROR'
+            # Vendor echo uses stdout directly, while mdw/targets use captured logs.
+            if(-not $controlOk.Success -or $controlError.Success){throw 'Native capture/catch control protocol failed.'}
         } finally {
             if($null -ne $client){$client.Close()}
             $clean=Stop-HxBackends $context
         }
         $log=Get-Content (Join-Path $Output 'logs/OpenOcd.log') -Raw
         if(-not $clean -or $log -match 'Listening on port'){throw 'Native listener behavior or cleanup differs from the diagnosis.'}
-        return [ordered]@{Pass=$true;HardwareAccess=$false;AdapterConfigured=$false;TargetConfigured=$false;NoInit=$true;TclListening=$true;TclHostExpression='2';StandardReadyMessageAbsent=$true;GdbDisabled=$true;CleanupComplete=$clean}
+        return [ordered]@{Pass=$true;HardwareAccess=$false;AdapterConfigured=$false;TargetConfigured=$false;NoInit=$true;TclListening=$true;TclHostExpression='2';ControlProtocolVerified=$true;StandardReadyMessageAbsent=$true;GdbDisabled=$true;CleanupComplete=$clean}
     } $OutputRoot (Join-Path $IdeRoot 'haawking-tools/openocd/bin/openocd.exe')
     $report|ConvertTo-Json|Set-Content (Join-Path $OutputRoot 'result.json') -Encoding UTF8
     $report|ConvertTo-Json
