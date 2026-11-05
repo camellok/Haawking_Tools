@@ -39,6 +39,7 @@ $names = @('zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a
     'pc','mstatus','mie','mtvec','mepc','mcause','mtval','mip')
 $memoryRequests = 0
 $authenticated = @{}
+$otpReads = @{}
 $keyCounts = @{}
 if ($Scenario -eq 'vendor_csr_names') { foreach ($index in @(34,36,37,38,39)) { $names[$index] = 'hx_' + $names[$index] } }
 while ($null -ne ($line = [Console]::ReadLine())) {
@@ -53,6 +54,14 @@ while ($null -ne ($line = [Console]::ReadLine())) {
         $value = if ($isControl) { if ($is137) {0x600000} else {0x60} } else { 0x1fffffff }
         if (-not $isControl -and $Scenario -eq 'auth_link025') { $value = 0x0fffffff }
         if (-not $isControl -and $Scenario -eq 'auth_link137') { $value = 0x1fff }
+        foreach ($otpBase in @(0x7a0000L,0x7a0400L,0x640000L,0x640400L)) {
+            if ($address -ge $otpBase -and $address -lt ($otpBase + 0x14)) { $otpReads[$address] = $true }
+        }
+        if ($address -in @(0x39400,0x39450,0x219400,0x219480) -and $Scenario -like 'auth_*') {
+            $otpBase = if ($address -eq 0x39400) {0x7a0000L} elseif ($address -eq 0x39450) {0x7a0400L} elseif ($address -eq 0x219400) {0x640000L} else {0x640400L}
+            $offsets = if ($is137) {@(0L,4L,8L)} else {@(0L,8L,16L)}
+            foreach ($offset in $offsets) { if (-not $otpReads.ContainsKey(($otpBase + $offset))) { $value = 0 } }
+        }
         if ($isControl -and $Scenario -like 'auth_*' -and -not $authenticated.ContainsKey($address)) { $value = 8 }
         if ($Scenario -eq 'auth_one_open' -and $address -in @(0x39480,0x2194b0)) { $value = if ($is137) {0x600000} else {0x60} }
         if (-not $isControl) { [IO.File]::AppendAllText('auth_trace.txt', ('read {0:X8}' -f $address) + "`n") }

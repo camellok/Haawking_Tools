@@ -145,10 +145,17 @@ try {
                 $base = if ($scenario -in @('auth_137','auth_link137')) {0x219400} else {0x39400}
                 $otp = if ($scenario -in @('auth_137','auth_link137')) {0x640000} else {0x7a0000}
                 $zsb = if ($scenario -eq 'auth_link025') {$otp+0x3e0} elseif ($scenario -eq 'auth_link137') {$otp+0x3c0} else {$otp+0x40}
-                $expected = @('read {0:X8}' -f $base)
-                foreach ($offset in @(0x10,0x14,0x18,0x1c)) { $expected += 'read {0:X8}' -f ($zsb+$offset) }
+                $offsets = if ($scenario -in @('auth_137','auth_link137')) {@(0,4,8)} else {@(0,8,16)}
+                $expected = @()
+                foreach ($zoneOtp in @($otp, ($otp+0x400))) { foreach ($offset in $offsets) { $expected += 'read {0:X8}' -f ($zoneOtp+$offset) } }
+                $setup1 = if ($scenario -in @('auth_137','auth_link137')) {@(12,16,20,24,28,32,36,40,44)} else {@(32,40,24,28,56,60)}
+                $setup2 = if ($scenario -in @('auth_137','auth_link137')) {@(16,20,24,28,32,36)} else {$setup1}
+                foreach ($offset in $setup1) { $expected += 'read {0:X8}' -f ($otp+$offset) }
+                foreach ($offset in $setup2) { $expected += 'read {0:X8}' -f ($otp+0x400+$offset) }
+                $expected += 'read {0:X8}' -f $base
+                foreach ($offset in $(if ($scenario -in @('auth_137','auth_link137')) {@(0,4,8,12,16,20,24,28,32,36,40,44)} else {@(0,4,8,12,16,20,24,28)})) { $expected += 'read {0:X8}' -f ($zsb+$offset) }
                 foreach ($offset in @(0x20,0x24,0x28,0x2c)) { $expected += 'write {0:X8}' -f ($base+$offset) }
-                $count = if ($scenario -eq 'auth_timeout') {6} else {9}
+                $count = if ($scenario -eq 'auth_timeout') {28} elseif ($scenario -in @('auth_137','auth_link137')) {38} else {31}
                 if (($trace[0..($count-1)] -join ',') -cne ($expected[0..($count-1)] -join ',')) { throw 'Authentication address/ordering differs from SDK.' }
                 $expectedWrites = switch ($scenario) {'auth_timeout' {1} 'auth_rejected' {4} 'auth_one_open' {4} default {8}}
                 if (@($trace | Where-Object {$_ -like 'write *'}).Count -ne $expectedWrites) { throw 'Unexpected authentication writes/retry.' }

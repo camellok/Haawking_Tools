@@ -19,9 +19,12 @@
     # Vendor dcsm.c DCSM_unlockZone1/2CSM; addresses are bytes.
     Security = @{
         OpenMask = 0x600000; LinkTopBit = 13; LinkBias = 2; LinkStride = 0x40
+        OtpLinkOffsets = @(0x0,0x4,0x8)
+        # This device's CSMPSWD0..3 are at ZSB+0x00..0x0c, not +0x10.
+        ZsbReadOffsets = @(0x0,0x4,0x8,0xc,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c)
         Zones = @(
-            @{ Name = 'Zone1'; Base = 0x219400; OtpBase = 0x640000 }
-            @{ Name = 'Zone2'; Base = 0x219480; OtpBase = 0x640400 }
+            @{ Name = 'Zone1'; Base = 0x219400; OtpBase = 0x640000; OtpSetupOffsets = @(0xc,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c) }
+            @{ Name = 'Zone2'; Base = 0x219480; OtpBase = 0x640400; OtpSetupOffsets = @(0x10,0x14,0x18,0x1c,0x20,0x24) }
         )
     }
     # Chip-wide candidates from the supplied vendor linker MEMORY layout.

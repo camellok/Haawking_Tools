@@ -28,6 +28,23 @@ $cases = @(
 )
 $results = @()
 try {
+    # Independent SDK constants: do not merely mirror the host implementation in a mock.
+    foreach ($chip in @('hx280025','hx2800137')) {
+        $profile = Import-PowerShellDataFile (Join-Path $tool ('configs/templates/' + $chip + '/capture.psd1'))
+        $driver = if ($chip -eq 'hx280025') {'haawking-dsc280025_edd-board'} else {'haawking-dsc2800137_ede-board'}
+        $sdkRoot = Join-Path $repo ('tools/hx2000_attach_debug/demos/' + $chip + '_attach_demo/haawking-drivers/' + $driver)
+        $header = [IO.File]::ReadAllText((Join-Path $sdkRoot 'dcsm.h'))
+        $registerHeader = [IO.File]::ReadAllText((Join-Path $sdkRoot 'inc/hw_dcsm.h'))
+        for ($i=0; $i -lt 4; $i++) {
+            $match = [regex]::Match($header, ('#define\s+DCSM_O_Z1_CSMPSWD' + $i + '\s+0x([0-9a-fA-F]+)U'))
+            if (-not $match.Success -or $profile.Security.ZsbReadOffsets -notcontains [Convert]::ToInt32($match.Groups[1].Value,16)) { throw ('SDK password offset mismatch: ' + $chip) }
+        }
+        for ($i=1; $i -le 3; $i++) {
+            $match = [regex]::Match($registerHeader, ('#define\s+DCSM_O_(?:B0_)?Z1OTP_LINKPOINTER' + $i + '\s+0x([0-9a-fA-F]+)U'))
+            if (-not $match.Success -or $profile.Security.OtpLinkOffsets[$i-1] -ne [Convert]::ToInt32($match.Groups[1].Value,16)) { throw ('SDK OTP link offset mismatch: ' + $chip) }
+        }
+        $results += @{Name=($chip + '_sdk_constants'); Pass=$true}
+    }
     & $module { $script:HxProcessFactory = { throw 'PrepareOnly started a backend.' } }
     foreach ($case in $cases) {
         $reference = if ($case.ContainsKey('Reference')) {$case.Reference} else {'password.psd1'}

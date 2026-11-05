@@ -51,6 +51,8 @@ $LASTEXITCODE
 
 manifest.Security 记录各 Zone 的 Before、After、Attempted、Status，以及 BackendLogsSuppressed。认证前已开放的区不会写 KEY。开始认证后所有后端日志停止落盘（含退出阶段的延迟回显），不会归档密码文件或 dummy read 的值；认证失败错误也会脱敏。结构化结果及 SRAM 正常保存，因此日志截断属于预期行为。
 
+0.3.1-dev 修正主机 Attach 的前置条件：先读取两个 Zone 的三个物理 OTP Link Pointer，加载影子指针，再选择 ZSB；不能假定 Boot ROM 已完成加载。按厂商调试器读取 ZSB 配置与密码字，所有读取值都不写入日志。HX280025 的密码字位于 ZSB+0x10..0x1c，HX2800137 位于 ZSB+0x00..0x0c。清单仅记录加载后的 LinkPointer 与 ZsbAddress，便于核实所选区域，不保存密码区内容。
+
 | 文件 | 内容 |
 | --- | --- |
 | summary.txt | 状态、字节数、暂停确认、退出认证和清理摘要 |

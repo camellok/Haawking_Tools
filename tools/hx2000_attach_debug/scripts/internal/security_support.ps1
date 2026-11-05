@@ -16,7 +16,7 @@ function Invoke-HxSecurity($Context) {
     $records = $Context.Manifest.Security.Zones
     foreach ($zone in $metadata.Zones) {
         $control = Read-HxSecurityWord $Context ($zone.Base + 0x30)
-        $records.Add([ordered]@{ Zone=$zone.Name; Before=('0x{0:X8}' -f $control); After=$null;
+        $records.Add([ordered]@{ Zone=$zone.Name; Before=('0x{0:X8}' -f $control); After=$null; LinkPointer=$null; ZsbAddress=$null;
             Status=$(if (Test-HxSecurityOpen $control $metadata) {'AlreadyOpen'} else {'Protected'}); Attempted=$false })
     }
     Save-HxCapture $Context
@@ -34,6 +34,14 @@ function Invoke-HxSecurity($Context) {
     $Context.Manifest.Security.BackendLogsSuppressed = $true
     foreach ($backend in $Context.Backends) { $backend.Log.WriteLine('Backend logging disabled for credential confidentiality.'); $backend.Log.Flush() }
     try {
+        # Host attach cannot assume that boot ROM has loaded OTP shadow pointers.
+        # The vendor debugger reads all three physical pointers before using LINKPOINTER.
+        foreach ($zone in $metadata.Zones) {
+            foreach ($offset in $metadata.OtpLinkOffsets) { $null = Read-HxSecurityWord $Context ($zone.OtpBase + $offset) }
+        }
+        foreach ($zone in $metadata.Zones) {
+            foreach ($offset in $zone.OtpSetupOffsets) { $null = Read-HxSecurityWord $Context ($zone.OtpBase + $offset) }
+        }
         for ($index = 0; $index -lt $metadata.Zones.Count; $index++) {
             $zone = $metadata.Zones[$index]; $record = $records[$index]
             if ($record.Status -eq 'AlreadyOpen') { continue }
@@ -41,6 +49,7 @@ function Invoke-HxSecurity($Context) {
             $record.Status = 'AuthenticationInProgress'
             Save-HxCapture $Context
             $link = Read-HxSecurityWord $Context $zone.Base
+            $record.LinkPointer = '0x{0:X8}' -f $link
             $zsb = [long]$zone.OtpBase + 0x40
             for ($bit = [int]$metadata.LinkTopBit; $bit -ge 0; $bit--) {
                 if (($link -band (1L -shl $bit)) -eq 0) {
@@ -48,7 +57,8 @@ function Invoke-HxSecurity($Context) {
                     break
                 }
             }
-            foreach ($offset in @(0x10,0x14,0x18,0x1c)) { $null = Read-HxSecurityWord $Context ($zsb + $offset) }
+            $record.ZsbAddress = '0x{0:X8}' -f $zsb
+            foreach ($offset in $metadata.ZsbReadOffsets) { $null = Read-HxSecurityWord $Context ($zsb + $offset) }
             for ($word = 0; $word -lt 4; $word++) {
                 $command = '-interpreter-exec console "monitor mww 0x{0:X8} 0x{1}"' -f ($zone.Base + 0x20 + 4 * $word), $Context.Configuration.Passwords[$zone.Name][$word]
                 $null = Assert-HxMi $Context $command
