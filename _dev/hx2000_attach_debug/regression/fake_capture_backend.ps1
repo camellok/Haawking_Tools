@@ -38,6 +38,7 @@ $snapshot = if ($Fixture) { Get-Content -LiteralPath $Fixture -Raw | ConvertFrom
 $names = @('zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5','a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6',
     'pc','mstatus','mie','mtvec','mepc','mcause','mtval','mip')
 $memoryRequests = 0
+if ($Scenario -eq 'vendor_csr_names') { foreach ($index in @(34,36,37,38,39)) { $names[$index] = 'hx_' + $names[$index] } }
 while ($null -ne ($line = [Console]::ReadLine())) {
     if ($line -notmatch '^(\d+)(-.+)$') { throw 'Malformed MI request.' }
     $token = $Matches[1]
@@ -57,6 +58,7 @@ while ($null -ne ($line = [Console]::ReadLine())) {
         $value = [uint32]$index
         if ($index -eq 32) { $value = 0x600058 }
         if ($index -eq 2) { $value = 0x800 }
+        if ($Scenario -eq 'zero_readback') { $value = 0; if ($index -eq 33) { $value = 0x1800 } }
         if ($null -ne $snapshot) { $value = [uint32]$snapshot.Registers[$index] }
         [Console]::Out.WriteLine($token + '^done,register-values=[{number="' + $index + '",value="0x' + $value.ToString('x') + '"}]')
         continue

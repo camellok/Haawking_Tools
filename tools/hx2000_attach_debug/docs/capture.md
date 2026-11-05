@@ -56,6 +56,8 @@ $LASTEXITCODE
 
 CSR 为 mstatus、mie、mtvec、mepc、mcause、mtval、mip；不可读或未暴露时记为 Missing，不猜测值。预设 SRAM：HX280025 为 45056 字节，HX2800137 为 32768 字节，来自原厂工程，实际可读性待板上验收。
 
+0.2.2-dev 起同时识别厂商的 hx_mie/hx_mepc/hx_mcause/hx_mtval/hx_mip 等名称，报告仍使用统一 CSR 名称，并保存 GdbName/GdbNumber 供核对。若 PC 和全部 GPR 均读成零，会保留原始数据并在 ReadbackWarnings 中提示核对调试访问/安全/启动状态，结果不能为 Complete。此提示不将所有零值内存判为错误；ReadRamBytes 仅表示已完成的字节传输，不证明被保护区域的回读就是应用真实状态。
+
 地址按字节计，End 不包含结束地址，RV32、小端。块字段为 Region、Start、End、Length、Status、File、Sha256、Error。MissingRanges 包含未读取范围，不补零。寄存器 Value 是无符号数值，Hex 为八位十六进制字符串，未读值为 null。
 
 SnapshotAtomic=false：目标暂停后顺序读取，不能宣称 DMA/其他执行单元也被冻结。JSON 分别原子替换，整个目录不是事务；输出失败时最后清单可能落后于二进制，不能凭散落文件宣称完整。保留整个目录交给支持人员，注意 SRAM 可能包含客户数据。

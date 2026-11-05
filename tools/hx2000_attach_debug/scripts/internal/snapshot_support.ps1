@@ -42,6 +42,7 @@ function Read-HxSnapshot([string]$Capture) {
     if ($manifest.SchemaVersion -ne 1 -or $manifest.Target.Xlen -ne 32 -or $manifest.Target.ByteOrder -ne 'little' -or
         $manifest.Status -notin @('Complete','Partial','Failed','InProgress') -or $manifest.RegistersFile -ne 'registers.json') { throw 'Unsupported capture schema/architecture.' }
     $issues = New-Object 'System.Collections.Generic.List[string]'
+    if ($null -ne $manifest.PSObject.Properties['ReadbackWarnings']) { foreach ($warning in $manifest.ReadbackWarnings) { $issues.Add('Capture readback warning: ' + [string]$warning) } }
     if ($manifest.Status -ne 'Complete') { $issues.Add('Source capture status is ' + $manifest.Status + '; this analysis does not certify target state.') }
     if (-not $manifest.Target.ExitHoldVerified) { $issues.Add('Source exit hold was not board-verified.') }
     $regions = @($manifest.MemoryRegions)

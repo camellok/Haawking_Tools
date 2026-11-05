@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputRoot, [switch]$DefaultTimeoutProbeOnly)
+param([Parameter(Mandatory)][string]$OutputRoot, [switch]$DefaultTimeoutProbeOnly, [switch]$ReadbackChecksOnly)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
@@ -50,7 +50,7 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($DefaultTimeoutProbeOnly) { @('stall') } else { @('no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
@@ -87,7 +87,7 @@ try {
             }
         }
         $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-        $expectCode = switch ($scenario) { 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        $expectCode = switch ($scenario) { 'vendor_csr_names' {0} 'zero_readback' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
         if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
         if ($scenario -in @('no_ready_log','complete','flood','hx2800137','user_config')) {
             $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
@@ -110,6 +110,11 @@ try {
             if($missingBytes -ne ($manifest.PlannedRamBytes - $result.ReadRamBytes)) { throw 'Missing range accounting is inconsistent.' }
         }
         if ($scenario -eq 'not_halted' -and $manifest.MemoryBlocks.Count -ne 0) { throw 'Memory read without confirmed halt.' }
+        if ($scenario -eq 'vendor_csr_names') {
+            $regs=Get-Content (Join-Path $out 'registers.json') -Raw|ConvertFrom-Json
+            if ($manifest.MissingRegisterCount -ne 0 -or $regs.Csrs[3].GdbName -ne 'hx_mepc') { throw 'Vendor CSR alias lookup failed.' }
+        }
+        if ($scenario -eq 'zero_readback' -and ($manifest.ReadbackWarnings.Count -ne 1 -or $manifest.MissingRegisterCount -ne 0 -or $result.ReadRamBytes -ne 45056)) { throw 'Suspicious readback was silently certified or raw bytes lost.' }
         if ($scenario -eq 'no_ready_log') {
             if (-not $manifest.Connection.ReadyObserved -or (Get-Content (Join-Path $out 'logs/OpenOcd.log') -Raw) -match 'Listening on port') { throw 'Readiness still depends on a log message.' }
         }
@@ -122,7 +127,7 @@ try {
         $results.Add([pscustomobject]@{ Scenario=$scenario; ExitCode=$result.ExitCode; ReadBytes=$result.ReadRamBytes;
             DurationMs=$clock.ElapsedMilliseconds; UiUpdates=$manifest.StatusUpdates; Pass=$true })
     }
-    if (-not $DefaultTimeoutProbeOnly) {
+    if (-not $DefaultTimeoutProbeOnly -and -not $ReadbackChecksOnly) {
     # Strict config rejection before any process creation.
     $state.Scenario='complete'; $state.Calls.Clear()
     $bad = Join-Path $tool 'configs/user/bad.cfg'

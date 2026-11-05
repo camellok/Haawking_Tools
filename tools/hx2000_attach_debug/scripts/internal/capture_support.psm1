@@ -25,7 +25,7 @@ function Get-HxServerListeners($Context) {
 }
 
 function Read-HxRegister($Context, [string]$Name, [string[]]$Aliases, [object]$CsrNumber = $null) {
-    $entry = [ordered]@{ Name=$Name; Status='Missing'; Value=$null; Hex=$null; Error=$null }
+    $entry = [ordered]@{ Name=$Name; Status='Missing'; Value=$null; Hex=$null; Error=$null; GdbName=$null; GdbNumber=$null }
     if ($null -ne $CsrNumber) { $entry.Number = [int]$CsrNumber }
     $index = -1
     foreach ($alias in $Aliases) {
@@ -36,6 +36,8 @@ function Read-HxRegister($Context, [string]$Name, [string[]]$Aliases, [object]$C
     }
     if ($index -lt 0) { $entry.Error = 'RegisterNotExposed' }
     else {
+        $entry.GdbName = $Context.RegisterNames[$index]
+        $entry.GdbNumber = $index
         $reply = Invoke-HxMi $Context ('-data-list-register-values x ' + $index)
         $value = Get-HxMiString $reply.Payload 'value'
         if ($reply.Success -and $value -match '^0[xX]([0-9a-fA-F]{1,8})$') {
@@ -136,7 +138,7 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.2.1-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.2.2-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
@@ -147,7 +149,7 @@ function Invoke-HxCapture {
             NoProgressTimeoutSeconds=$NoProgressTimeoutSeconds; PlannedRamBytes=$configuration.TotalBytes; ReadRamBytes=0L;
             Connection=[ordered]@{ ReadinessMethod='PassiveLoopbackListeners'; GdbPort=$null; TclPort=$null; LastGdbListening=$false; LastTclListening=$false; ReadyObserved=$false };
             RegistersFile='registers.json'; MemoryRegions=@($configuration.Profile.RamRegions); MemoryBlocks=(New-Object 'System.Collections.Generic.List[object]');
-            MissingRanges=@(); CleanupComplete=$false; StatusUpdates=0; SnapshotAtomic=$false }
+            MissingRanges=@(); ReadbackWarnings=@(); CleanupComplete=$false; StatusUpdates=0; SnapshotAtomic=$false }
         $context = [pscustomobject]@{ Output=$outputPath; Configuration=$configuration; Clock=[Diagnostics.Stopwatch]::StartNew();
             TimeoutSeconds=$NoProgressTimeoutSeconds; LastProgress=0L; LastUi=-1000L; LastTextUi=0L; UiUpdates=0;
             Stage='Preflight'; ReadBytes=0L; TotalBytes=$configuration.TotalBytes; Backends=(New-Object 'System.Collections.Generic.List[object]');
@@ -225,7 +227,7 @@ function Invoke-HxCapture {
         }
         for ($i = 0; $i -lt $configuration.Profile.Csrs.Count; $i++) {
             $csr = $configuration.Profile.Csrs[$i]
-            $registers.Csrs[$i] = Read-HxRegister $context $csr.Name @($csr.Name, ('csr' + $csr.Number), ('csr0x{0:x}' -f $csr.Number)) $csr.Number
+            $registers.Csrs[$i] = Read-HxRegister $context $csr.Name @($csr.Name, ('hx_' + $csr.Name), ('csr' + $csr.Number), ('csr0x{0:x}' -f $csr.Number)) $csr.Number
             Save-HxCapture $context
         }
         Set-HxStage $context 'Read SRAM'
@@ -244,8 +246,13 @@ function Invoke-HxCapture {
             $manifest.FinishedUtc = [DateTime]::UtcNow.ToString('o')
             $manifest.Error = $fatal
             $missingRegisters = @(@($registers.Pc) + @($registers.Gpr.ToArray()) + @($registers.Csrs.ToArray()) | Where-Object { $null -eq $_ -or $_.Status -ne 'Read' }).Count
+            if ($registers.Pc.Status -eq 'Read' -and $registers.Pc.Value -eq 0 -and
+                @($registers.Gpr | Where-Object { $_.Status -ne 'Read' -or $_.Value -ne 0 }).Count -eq 0) {
+                $manifest.ReadbackWarnings = @('PC and all GPRs are zero. Transfer success does not establish valid application state; check debug access/security and boot state. Raw values are preserved.')
+                Write-Warning $manifest.ReadbackWarnings[0]
+            }
             if ($fatal -or -not $clean -or -not $context.HaltConfirmed) { $manifest.Status='Failed'; $manifest.ExitCode=2 }
-            elseif ($missingRegisters -gt 0 -or $context.ReadBytes -ne $context.TotalBytes -or -not $manifest.Target.ExitHoldVerified) { $manifest.Status='Partial'; $manifest.ExitCode=1 }
+            elseif ($missingRegisters -gt 0 -or $context.ReadBytes -ne $context.TotalBytes -or -not $manifest.Target.ExitHoldVerified -or $manifest.ReadbackWarnings.Count -gt 0) { $manifest.Status='Partial'; $manifest.ExitCode=1 }
             else { $manifest.Status='Complete'; $manifest.ExitCode=0 }
             $manifest.MissingRegisterCount = $missingRegisters
             $manifest.MissingRamBytes = $context.TotalBytes - $context.ReadBytes
@@ -256,6 +263,7 @@ function Invoke-HxCapture {
                 $summary = @(('Status: ' + $manifest.Status), ('Output: ' + $context.Output),
                     ('SRAM: {0}/{1} bytes' -f $context.ReadBytes, $context.TotalBytes), ('Halt confirmed before exit: ' + $context.HaltConfirmed),
                     ('Exit hold board-verified: ' + $manifest.Target.ExitHoldVerified), ('Cleanup complete: ' + $clean), ('Error: ' + $fatal))
+                $summary += @($manifest.ReadbackWarnings | ForEach-Object { 'Readback warning: ' + $_ })
                 [IO.File]::WriteAllLines((Join-Path $context.Output 'summary.txt'), [string[]]$summary, (New-Object Text.UTF8Encoding($false)))
             } catch { $fatal = 'Output finalization failed: ' + $_.Exception.Message; $manifest.Status='Failed'; $manifest.ExitCode=2 }
             Write-Progress -Id 1 -Activity 'HX2000 capture' -Completed
