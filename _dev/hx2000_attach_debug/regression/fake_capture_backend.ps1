@@ -38,11 +38,46 @@ $snapshot = if ($Fixture) { Get-Content -LiteralPath $Fixture -Raw | ConvertFrom
 $names = @('zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5','a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6',
     'pc','mstatus','mie','mtvec','mepc','mcause','mtval','mip')
 $memoryRequests = 0
+$authenticated = @{}
+$keyCounts = @{}
 if ($Scenario -eq 'vendor_csr_names') { foreach ($index in @(34,36,37,38,39)) { $names[$index] = 'hx_' + $names[$index] } }
 while ($null -ne ($line = [Console]::ReadLine())) {
     if ($line -notmatch '^(\d+)(-.+)$') { throw 'Malformed MI request.' }
     $token = $Matches[1]
     $command = $Matches[2]
+    if ($command -match '^auth_') { throw 'Invalid request.' }
+    if ($command -match '^\-interpreter-exec console "monitor mdw 0x([0-9A-Fa-f]+) 1"$') {
+        $address = [Convert]::ToInt64($Matches[1],16)
+        $is137 = $address -ge 0x219400 -and $address -lt 0x219500
+        $isControl = $address -in @(0x39430,0x39480,0x219430,0x2194b0)
+        $value = if ($isControl) { if ($is137) {0x600000} else {0x60} } else { 0x1fffffff }
+        if (-not $isControl -and $Scenario -eq 'auth_link025') { $value = 0x0fffffff }
+        if (-not $isControl -and $Scenario -eq 'auth_link137') { $value = 0x1fff }
+        if ($isControl -and $Scenario -like 'auth_*' -and -not $authenticated.ContainsKey($address)) { $value = 8 }
+        if ($Scenario -eq 'auth_one_open' -and $address -in @(0x39480,0x2194b0)) { $value = if ($is137) {0x600000} else {0x60} }
+        if (-not $isControl) { [IO.File]::AppendAllText('auth_trace.txt', ('read {0:X8}' -f $address) + "`n") }
+        [Console]::Out.WriteLine(('~"0x{0:x8}: {1:x8}\n"' -f $address,$value))
+        [Console]::Out.WriteLine($token + '^done')
+        continue
+    }
+    if ($command -match '^-interpreter-exec console "monitor reg ([a-z0-9_]+) force"$') {
+        [IO.File]::AppendAllText('refresh_trace.txt', $Matches[1] + "`n")
+        [Console]::Out.WriteLine($token + '^done')
+        continue
+    }
+    if ($command -match '^\-interpreter-exec console "monitor mww 0x([0-9A-Fa-f]+) 0x([0-9A-Fa-f]{8})"$') {
+        $address = [Convert]::ToInt64($Matches[1],16)
+        [IO.File]::AppendAllText('auth_trace.txt', ('write {0:X8}' -f $address) + "`n")
+        # Deliberately echo credentials on every channel; none may reach saved output.
+        [Console]::Error.WriteLine($command)
+        [Console]::Out.WriteLine('~"' + $Matches[2] + '\n"')
+        $control = 0L
+        foreach ($candidate in @(0x39430L,0x39480L,0x219430L,0x2194b0L)) { if ($address -eq ($candidate - 4)) { $control = $candidate } }
+        if ($control -and $Scenario -ne 'auth_rejected') { $authenticated[$control] = $true }
+        if ($Scenario -eq 'auth_timeout') { while ($true) { [Console]::Error.WriteLine($command); Start-Sleep -Milliseconds 100 } }
+        [Console]::Out.WriteLine($token + '^done')
+        continue
+    }
     if ($command -eq '-gdb-exit') { [Console]::Out.WriteLine($token + '^exit'); break }
     if ($command -eq '-interpreter-exec console "monitor targets"') {
         $targetState = if ($Scenario -eq 'not_halted') { 'running' } else { 'halted' }

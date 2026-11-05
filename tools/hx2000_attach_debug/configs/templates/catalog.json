@@ -5,13 +5,13 @@
       "TemplateId": "hx2800137_ede",
       "Directory": "hx2800137",
       "ConfigSha256": "c141740fc9746091d3a9ebef7633bab24dfc426a65689236fd7f71328a22ae41",
-      "ProfileSha256": "ac976656edc769c61945f375b5ec5a5a88ca9b6523704034a5ba56c95dade910"
+      "ProfileSha256": "ed16730366306225e6842fac5249f02e46cfa072ff0ced46a712ec354b58a2a0"
     },
     {
       "TemplateId": "hx280025_edd",
       "Directory": "hx280025",
       "ConfigSha256": "351127f36f754261d371962e485627c1c1cb009f5e9dbe90d635be9a06d4be91",
-      "ProfileSha256": "00761de8815b3c21692aa9a7ec2c03029ef11079fd942a1756292640a4803a9a"
+      "ProfileSha256": "889fc83d82f6b3b773383c9dd4ee9f9db1474fc24bc8f09af5fb3963edda1be3"
     }
   ]
 }

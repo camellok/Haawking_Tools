@@ -5,6 +5,8 @@
 
 ## 当前检查点
 
+2026-11-05 最新：用户已授权板上 capture/analyze 并确认芯片有密码，批准 cfg 引用独立本地密码文件。采集端 0.3.0-dev 已接入双型号 DCSM 状态检查、SDK dummy read/KEY 写入、认证结果复查、认证日志关闭及 GDB/OpenOCD 缓存刷新。无密码的真实 HX280025 检查已完成：两个 CR 均 0x8，未尝试认证，0 字节应用 SRAM，退出 Halt=true、清理=true。密码占位文件与板卡 cfg 已在 configs/user 建好，等待用户在本地填写后继续真实解锁和 capture/analyze，不能宣称全零回读已解决。详见 feature_20261105_dcsm_auth.md。以下四步记录为历史检查点，后续授权以本段为准。
+
 第 4 步的软件、构建、离线集成与本地候选整理已完成。
 详细结果：step_4_report.md 与 step_4_result.json；前三步记录保留。
 当前等待外部演示板验收；未访问真实硬件，不能标为全面验收通过。操作见工具 docs/hardware_validation.md。

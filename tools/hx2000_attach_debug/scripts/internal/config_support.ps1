@@ -23,7 +23,7 @@ function Get-HxConfiguration([string]$Config) {
         foreach ($line in @(Get-Content -LiteralPath $inputPath -Encoding UTF8)) {
             $trimmed = $line.Trim()
             if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { continue }
-            if ($trimmed -notmatch '^set\s+(ATTACH_TEMPLATE|ATTACH_TRANSPORT|ATTACH_SPEED_KHZ|ATTACH_ADAPTER_SERIAL)\s+(?:"([A-Za-z0-9._:-]+)"|([A-Za-z0-9._:-]+))$') {
+            if ($trimmed -notmatch '^set\s+(ATTACH_TEMPLATE|ATTACH_TRANSPORT|ATTACH_SPEED_KHZ|ATTACH_ADAPTER_SERIAL|ATTACH_PASSWORD_FILE)\s+(?:"([A-Za-z0-9._:-]+)"|([A-Za-z0-9._:-]+))$') {
                 throw 'User config permits only documented literal set statements; it is never evaluated as Tcl.'
             }
             $key = $Matches[1]
@@ -77,9 +77,31 @@ function Get-HxConfiguration([string]$Config) {
     }
     if ($speed -lt 1 -or $speed -gt 5000) { throw 'Speed must be between 1 and 5000 kHz.' }
     if ($values.ContainsKey('ATTACH_ADAPTER_SERIAL')) { $serial = $values.ATTACH_ADAPTER_SERIAL }
+    $passwords = @{}
+    if ($values.ContainsKey('ATTACH_PASSWORD_FILE')) {
+        try {
+            $name = $values.ATTACH_PASSWORD_FILE
+            if ($name -notmatch '^[A-Za-z0-9_][A-Za-z0-9_-]*\.psd1$') { throw 'Invalid filename.' }
+            $secretPath = Join-Path (Split-Path $inputPath -Parent) $name
+            $item = Get-Item -LiteralPath $secretPath -ErrorAction Stop
+            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $item.Length -gt 16384) { throw 'Invalid file.' }
+            $secret = Import-PowerShellDataFile -LiteralPath $secretPath -ErrorAction Stop
+            if ($secret.SchemaVersion -ne 1 -or $secret.Count -lt 2) { throw 'Invalid schema.' }
+            foreach ($key in $secret.Keys) {
+                if ($key -eq 'SchemaVersion') { continue }
+                if ($key -cnotin @('Zone1','Zone2') -or @($secret[$key]).Count -ne 4) { throw 'Invalid zone.' }
+                $words = @()
+                foreach ($word in $secret[$key]) {
+                    if ($word -isnot [string] -or $word -cnotmatch '^[0-9A-Fa-f]{8}$') { throw 'Invalid word.' }
+                    $words += $word.ToUpperInvariant()
+                }
+                $passwords[$key] = $words
+            }
+        } catch { throw 'Invalid ATTACH_PASSWORD_FILE. Use a local sibling .psd1 with SchemaVersion=1 and Zone1/Zone2 arrays of four quoted 8-digit hex words (KEY0 to KEY3). Details withheld to protect credentials.' }
+    }
     return [pscustomobject]@{ Profile=$profile; ConfigPath=$cfg; ProfilePath=$psd; InputPath=$inputPath;
         InputSha256=(Get-HxSha256 $inputPath); ConfigSha256=$selected.ConfigSha256; ProfileSha256=$selected.ProfileSha256;
-        Transport=$transport; SpeedKHz=$speed; Serial=$serial; TotalBytes=$total }
+        Transport=$transport; SpeedKHz=$speed; Serial=$serial; TotalBytes=$total; Passwords=$passwords }
 }
 
 function Get-HxTools {

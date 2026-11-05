@@ -11,7 +11,7 @@
 | HX2800137 EDE / HX280025C EDD | 原厂 Debug 构建，两模式；32 KiB / 44 KiB 合成 SRAM 的采集→分析闭环 | 全部声明 SRAM 和 CSR 的实际可读性 |
 | JTAG / cJTAG | 两模板配置解析 | 两芯片与具体 Probe、速率、transport 的板上组合 |
 | 调用栈与对象 | 真实 demo ELF + 合成数据：停滞 5 层、正常状态 3 层；5 个对象 | 所有优化/异常现场和复杂类型 |
-| 现场保持 | 脚本无 reset/erase/program/unlock/resume；退出有界 | USB 接入、初始化、后端退出是否实际无复位/保持 Halt |
+| 现场保持 | 脚本无 reset/erase/program/resume；可选 DCSM 密码认证；退出有界 | USB 接入、初始化、认证和后端退出是否实际保持现场/Halt |
 
 配置内 ExitHaltVerified 均为 false，VerificationStatus 保留未板上认证状态；数据读全也返回 Partial。模拟服务使用本机回环端口，不能替代 Probe 验证。此前现场出现的 HAAWKING LINK 110V1-ISO 也尚未通过本版真实验证。
 

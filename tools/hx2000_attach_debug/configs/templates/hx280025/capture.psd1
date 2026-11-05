@@ -16,6 +16,14 @@
     ExitHaltVerified = $false
     PcRegister = 'pc'
     GprCount = 32
+    # Vendor dcsm.c DCSM_unlockZone1/2CSM; addresses are bytes.
+    Security = @{
+        OpenMask = 0x60; LinkTopBit = 28; LinkBias = 3; LinkStride = 0x20
+        Zones = @(
+            @{ Name = 'Zone1'; Base = 0x39400; OtpBase = 0x7A0000 }
+            @{ Name = 'Zone2'; Base = 0x39450; OtpBase = 0x7A0400 }
+        )
+    }
     # Chip-wide candidates from the supplied vendor linker MEMORY layout.
     # End is exclusive, addresses/lengths are bytes. Not a customer stack limit.
     RamRegions = @(

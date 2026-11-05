@@ -1,5 +1,5 @@
 [CmdletBinding()]
-param([Parameter(Mandatory)][string]$OutputRoot, [switch]$DefaultTimeoutProbeOnly, [switch]$ReadbackChecksOnly)
+param([Parameter(Mandatory)][string]$OutputRoot, [switch]$DefaultTimeoutProbeOnly, [switch]$ReadbackChecksOnly, [switch]$AuthChecksOnly)
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path -LiteralPath (Join-Path $PSScriptRoot '../../..')).Path
 $OutputRoot = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
@@ -50,7 +50,7 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($AuthChecksOnly) { @('auth_success','auth_137','auth_link025','auth_link137','auth_one_open','auth_rejected','auth_missing','auth_timeout') } elseif ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
@@ -59,6 +59,14 @@ try {
         # Five seconds keeps the synthetic timeout short without timing out a cold PowerShell startup/version query.
         $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -in @('stall','log_only')) { 5 } else { 8 }
         $caseConfig = if ($scenario -eq 'hx2800137') { Join-Path $tool 'configs/templates/hx2800137/attach.cfg' } elseif ($scenario -eq 'user_config') { $userConfig } else { $config }
+        if ($scenario -like 'auth_*') {
+            $chipId = if ($scenario -in @('auth_137','auth_link137')) {'hx2800137_ede'} else {'hx280025_edd'}
+            $caseConfig = Join-Path $tool 'configs/user/auth.cfg'
+            [IO.File]::WriteAllText($caseConfig, "set ATTACH_TEMPLATE $chipId`nset ATTACH_PASSWORD_FILE auth.psd1`n")
+            $credentials = "@{ SchemaVersion=1; Zone1=@('A1B2C3D4','11223344','55667788','99AABBCC'); Zone2=@('1234ABCD','ABCDEF12','98765432','FEDCBA98') }"
+            if ($scenario -in @('auth_missing','auth_one_open')) { $credentials = "@{ SchemaVersion=1; Zone1=@('A1B2C3D4','11223344','55667788','99AABBCC') }" }
+            [IO.File]::WriteAllText((Join-Path $tool 'configs/user/auth.psd1'), $credentials)
+        }
         if ($scenario -eq 'unverified') {
             & $module { $script:HxForceUnverifiedForTest = $true }
             $profilePath = Join-Path $tool 'configs/templates/hx280025/capture.psd1'
@@ -87,7 +95,7 @@ try {
             }
         }
         $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-        $expectCode = switch ($scenario) { 'vendor_csr_names' {0} 'zero_readback' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        $expectCode = switch ($scenario) { 'auth_link025' {0} 'auth_link137' {0} 'auth_success' {0} 'auth_137' {0} 'auth_one_open' {0} 'vendor_csr_names' {0} 'zero_readback' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
         if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
         if ($scenario -in @('no_ready_log','complete','flood','hx2800137','user_config')) {
             $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
@@ -124,10 +132,34 @@ try {
             $path = Join-Path $out $block.File
             if ((Get-Item -LiteralPath $path).Length -ne $block.Length -or (Get-FileHash -LiteralPath $path).Hash.ToLowerInvariant() -ne $block.Sha256) { throw 'Capture block hash/length mismatch.' }
         }
+        if ($scenario -like 'auth_*') {
+            foreach ($evidence in Get-ChildItem -LiteralPath $out -File -Recurse) {
+                if ($evidence.Extension -ne '.bin' -and [IO.File]::ReadAllText($evidence.FullName) -match 'A1B2C3D4|11223344|55667788|99AABBCC|1234ABCD|ABCDEF12|98765432|FEDCBA98') { throw 'Credential leaked into evidence.' }
+            }
+            $tracePath = Join-Path $out 'auth_trace.txt'
+            if ($scenario -eq 'auth_missing') {
+                if (Test-Path $tracePath) { throw 'Authentication began before all required keys were available.' }
+                if ($result.ReadRamBytes -ne 0) { throw 'Captured protected RAM.' }
+            } else {
+                $trace = @(Get-Content $tracePath)
+                $base = if ($scenario -in @('auth_137','auth_link137')) {0x219400} else {0x39400}
+                $otp = if ($scenario -in @('auth_137','auth_link137')) {0x640000} else {0x7a0000}
+                $zsb = if ($scenario -eq 'auth_link025') {$otp+0x3e0} elseif ($scenario -eq 'auth_link137') {$otp+0x3c0} else {$otp+0x40}
+                $expected = @('read {0:X8}' -f $base)
+                foreach ($offset in @(0x10,0x14,0x18,0x1c)) { $expected += 'read {0:X8}' -f ($zsb+$offset) }
+                foreach ($offset in @(0x20,0x24,0x28,0x2c)) { $expected += 'write {0:X8}' -f ($base+$offset) }
+                $count = if ($scenario -eq 'auth_timeout') {6} else {9}
+                if (($trace[0..($count-1)] -join ',') -cne ($expected[0..($count-1)] -join ',')) { throw 'Authentication address/ordering differs from SDK.' }
+                $expectedWrites = switch ($scenario) {'auth_timeout' {1} 'auth_rejected' {4} 'auth_one_open' {4} default {8}}
+                if (@($trace | Where-Object {$_ -like 'write *'}).Count -ne $expectedWrites) { throw 'Unexpected authentication writes/retry.' }
+                if ($result.ExitCode -eq 0 -and @(Get-Content (Join-Path $out 'refresh_trace.txt')).Count -ne 40) { throw 'Post-authentication register refresh missing.' }
+                if (-not $manifest.Security.BackendLogsSuppressed) { throw 'No confidentiality marker.' }
+            }
+        }
         $results.Add([pscustomobject]@{ Scenario=$scenario; ExitCode=$result.ExitCode; ReadBytes=$result.ReadRamBytes;
             DurationMs=$clock.ElapsedMilliseconds; UiUpdates=$manifest.StatusUpdates; Pass=$true })
     }
-    if (-not $DefaultTimeoutProbeOnly -and -not $ReadbackChecksOnly) {
+    if (-not $DefaultTimeoutProbeOnly -and -not $ReadbackChecksOnly -and -not $AuthChecksOnly) {
     # Strict config rejection before any process creation.
     $state.Scenario='complete'; $state.Calls.Clear()
     $bad = Join-Path $tool 'configs/user/bad.cfg'

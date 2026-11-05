@@ -115,7 +115,9 @@ function Start-HxManagedProcess($Context, [string]$Kind, [string]$FileName, [str
 }
 
 function Read-HxLine($Context, $Backend, [string]$Line, [string]$Stream) {
-    $Backend.Log.WriteLine(('{0:o} {1} {2}' -f [DateTime]::UtcNow, $Stream, $Line))
+    if (-not ($Context.PSObject.Properties['SuppressBackendLogs'] -and $Context.SuppressBackendLogs)) {
+        $Backend.Log.WriteLine(('{0:o} {1} {2}' -f [DateTime]::UtcNow, $Stream, $Line))
+    }
     if ($Backend.Kind.EndsWith('Version') -and $Backend.Text.Length -lt 65536) { $null = $Backend.Text.AppendLine($Line) }
     if ($Backend.Kind -ne 'Gdb' -or $Stream -ne 'stdout') { return }
     if ($Line -match '^(\d+)\^([a-z-]+)(?:,(.*))?$') {
@@ -171,7 +173,8 @@ function Invoke-HxMi($Context, [string]$Command, [switch]$Cleanup) {
     $backend.PendingToken = [string]$Context.NextToken
     $backend.PendingResult = $null
     $null = $backend.Console.Clear()
-    $backend.Log.WriteLine(('HOST ' + $backend.PendingToken + $Command))
+    $private = $Context.PSObject.Properties['SuppressBackendLogs'] -and $Context.SuppressBackendLogs
+    if (-not $private) { $backend.Log.WriteLine(('HOST ' + $backend.PendingToken + $Command)) }
     $backend.Process.StandardInput.WriteLine($backend.PendingToken + $Command)
     $backend.Process.StandardInput.Flush()
     $cleanupStart = $Context.Clock.ElapsedMilliseconds
@@ -182,7 +185,10 @@ function Invoke-HxMi($Context, [string]$Command, [switch]$Cleanup) {
             return [pscustomobject]@{ Success=($result.Class -in @('done','connected','exit')); Class=$result.Class;
                 Payload=$result.Payload; Console=$backend.Console.ToString() }
         }
-        if ($backend.Process.HasExited) { throw "GDB exited while executing $Command" }
+        if ($backend.Process.HasExited) {
+            if ($private) { throw 'GDB exited during a private backend operation.' }
+            throw "GDB exited while executing $Command"
+        }
         if ($Cleanup -and ($Context.Clock.ElapsedMilliseconds - $cleanupStart) -ge 1000) { throw 'GDB cleanup response timed out.' }
         Start-Sleep -Milliseconds 20
     }
@@ -190,7 +196,10 @@ function Invoke-HxMi($Context, [string]$Command, [switch]$Cleanup) {
 
 function Assert-HxMi($Context, [string]$Command) {
     $result = Invoke-HxMi $Context $Command
-    if (-not $result.Success) { throw ('GDB command failed: ' + (Get-HxMiString $result.Payload 'msg')) }
+    if (-not $result.Success) {
+        if ($Context.PSObject.Properties['SuppressBackendLogs'] -and $Context.SuppressBackendLogs) { throw 'Private backend operation failed.' }
+        throw ('GDB command failed: ' + (Get-HxMiString $result.Payload 'msg'))
+    }
     Set-HxProgress $Context
     return $result
 }
