@@ -56,9 +56,16 @@ function Invoke-HxSecurity($Context) {
         # reads in one control request; never expose their returned words.
         $latchCommands = @()
         foreach ($field in @('ZsbConfigOffsets','ZsbPasswordOffsets')) {
-            foreach ($record in $records) {
+            for ($index=0; $index -lt $records.Count; $index++) {
+                $record=$records[$index]; $zone=$metadata.Zones[$index]
                 $zsb = [Convert]::ToInt64($record.ZsbAddress.Substring(2),16)
-                foreach ($offset in $metadata[$field]) { $latchCommands += 'mdw 0x{0:X8} 1' -f ($zsb+$offset) }
+                # HX2800137 has different ZSB configuration fields per zone.
+                $offsets = if ($zone.ContainsKey($field)) { $zone[$field] } else { $metadata[$field] }
+                if ($field -eq 'ZsbPasswordOffsets' -and
+                    $metadata.ContainsKey('ReloadOtpLinkPointersBeforePassword') -and $metadata.ReloadOtpLinkPointersBeforePassword) {
+                    foreach ($offset in $metadata.OtpLinkOffsets) { $latchCommands += 'mdw 0x{0:X8} 1' -f ($zone.OtpBase+$offset) }
+                }
+                foreach ($offset in $offsets) { $latchCommands += 'mdw 0x{0:X8} 1' -f ($zsb+$offset) }
             }
         }
         $latchReply = Invoke-HxMonitor $Context ($latchCommands -join '; ')

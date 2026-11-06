@@ -51,6 +51,15 @@ try {
             $match = [regex]::Match($registerHeader, ('#define\s+DCSM_O_(?:B0_)?Z1OTP_LINKPOINTER' + $i + '\s+0x([0-9a-fA-F]+)U'))
             if (-not $match.Success -or $profile.Security.OtpLinkOffsets[$i-1] -ne [Convert]::ToInt32($match.Groups[1].Value,16)) { throw ('SDK OTP link offset mismatch: ' + $chip) }
         }
+        if($chip -eq 'hx2800137') {
+            # The native host sequence loads different config fields per zone.
+            # This table is independent of the profile under test.
+            $expectedZone1=@(0x10,0x14,0x18,0x1c,0x28,0x2c,0x30,0x38,0x3c)
+            $expectedZone2=@(0x10,0x14,0x18,0x1c,0x28,0x2c,0x30)
+            if(($profile.Security.Zones[0].ZsbConfigOffsets -join ',') -ne ($expectedZone1 -join ',') -or
+               ($profile.Security.Zones[1].ZsbConfigOffsets -join ',') -ne ($expectedZone2 -join ',') -or
+               -not $profile.Security.ReloadOtpLinkPointersBeforePassword){throw 'HX2800137 native host initialization metadata mismatch.'}
+        }
         $results += @{Name=($chip + '_sdk_constants'); Pass=$true}
     }
     & $module { $script:HxProcessFactory = { throw 'PrepareOnly started a backend.' } }

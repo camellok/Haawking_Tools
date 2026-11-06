@@ -149,7 +149,7 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.4.0-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.4.1-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };

@@ -57,6 +57,8 @@ manifest.Security 记录各 Zone 的 Before（初始化前）、AfterLatch（锁
 
 0.4.0-dev 将密码合入用户 cfg：ATTACH_ZONE1_KEY0..3、ATTACH_ZONE2_KEY0..3 各接受八位十六进制数，可带 0x。原 ATTACH_PASSWORD_FILE 不再支持。采集包中的 selected_input.cfg 是仅含连接参数的脱敏重建结果，原始注释也不复制。Configuration.InputFingerprintScope=SanitizedConfiguration 表示 InputSha256 只覆盖脱敏副本，不覆盖密码，不是原用户文件的摘要。旧采集包缺少此 Scope 时沿用其原格式解释。本次仅调整配置、脱敏与归档，既有 PC/SP 回读问题仍未解决。
 
+0.4.1-dev 按本机厂商 OpenOCD 2.5.32 的原生读取序列修正 HX2800137：Zone1 的 ZSB 配置偏移为 0x10、0x14、0x18、0x1c、0x28、0x2c、0x30、0x38、0x3c，Zone2 为 0x10、0x14、0x18、0x1c、0x28、0x2c、0x30；每个 Zone 读取自身密码锁存区前，再读该区三个物理 OTP Link Pointer。HX280025 序列不变，没有加入 RAMOPEN、复位或其他目标写入，也没有放宽保护检查。该修正目前仅完成原生代码核对与离线回归；现有 HX2800137 验证板也带密码，不能作为未加密对照。本轮板卡已断开，尚未进行修正后的实板复验，不能宣称解锁或有效现场回读成功。
+
 | 文件 | 内容 |
 | --- | --- |
 | summary.txt | 状态、字节数、暂停确认、退出认证和清理摘要 |

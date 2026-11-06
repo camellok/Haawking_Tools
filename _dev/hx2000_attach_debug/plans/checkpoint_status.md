@@ -5,6 +5,10 @@
 
 ## 当前检查点
 
+本轮收尾：137初始化最小修正已完成，版本0.4.1-dev。PS5.1/7各9项模拟认证、各20项输入/SDK/指纹检查通过，结果在artifacts/20261106_hx137_native_sequence；025原序列保持，137各区原生配置偏移/OTP重读已对照二进制修正，详见fix_20261106_hx137_native_sequence.md。实板修正未测，零读根因未确定。用户已断板，两个agent均停止真实操作且已清理自建后端；恢复任何硬件操作必须等用户重新接好并通知。直接诊断的RequireUnprotected参数仅是历史命名的无凭据模式，不保证板真未加密；AllowUnconfirmedReads仅开发诊断，不能用作正式采集成功。不得用137现有有密码数据冒充未加密基线。
+
+2026-11-06 本轮双agent对照：用户授权一名agent以PowerShell直接调用GDB/OpenOCD验证、另一名基于结果优化capture。025独立42项对照未调用capture CLI：原生、无ELF GDB、仅加载主机ELF、force/flush均PC/SP和应用RAM零；双区认证60，但无证据指向MI解析或缓存失配，未按猜测修改该路径。独立入口为_dev/hx2000_attach_debug/regression/direct_gdb_validation.ps1，结论见direct_gdb_validation_20261106.md和review_20261106_capture_read_path.md。随后137零凭据读取30项只读结果（访问未确认、未写KEY）也已保存；用户明确更正137也有密码，并说板卡已断开。该137不是未加密对照，不能排除或归因加密，所有真实后端已退出，后续不得自动重连/复验。未将025密码用于137。离线审查发现137 profile与厂商2.5.32原生ZSB配置读取偏移及重读OTP指针顺序确有差异，正按原生证据作最小修正和离线回归；修正实板仍未验证，025序列和访问gate不放宽。用户三个IDE文件改动保留，不烧录、不复位、不恢复运行。
+
 2026-11-06 最新：用户批准密码合并进同一个用户cfg，已完成0.4.0-dev实现与本地迁移。hx280025_board.cfg内两区8项逐字验证一致后，旧hx280025_password.psd1已移除，当前PrepareOnly成功且HardwareAccess=false。只读解析ATTACH_ZONE1_KEY0..3、ATTACH_ZONE2_KEY0..3，8位hex可带0x；旧ATTACH_PASSWORD_FILE明确报迁移错误、不打开独立文件。selected_input.cfg只由非密码连接字段重建，丢弃KEY字段及原注释；InputSha256只覆盖其UTF8字节，Scope=SanitizedConfiguration，密码变化不改指纹。PS5.1/7各20输入/SDK/指纹用例和各8模拟采集用例通过（归档泄露检查含注释、错误认证、超时）。测试不再复制真实configs/user内容；另清理了13份agent旧夹具中与当前密码逐字一致的独立文件副本，不触碰captures。未连接板子，上一轮硬件暂停仍有效，下一步仍等待用户准备已知运行状态再接管。详见change_20261106_inline_credentials.md。用户三个IDE文件改动继续保留未提交。
 
 2026-11-05 15:15 最新停止点：用户明确“先保存进度，稍后再做”，不再操作硬件，不自动重试、复位、恢复运行。0.3.2-dev 正式脚本已完成双区跨区锁存读取、Tcl 先认证后 GDB、同一持久 Tcl 连接 shutdown、PC/SP 同时零值警告、清理阶段诊断。板上最新 auth_before_gdb_002 两区CR=60、45056/45056字节、Halt=true、Cleanup=true、OpenOCD/GDB退出码均0、Partial/1；但PC/SP=0且应用RAM为零，有效现场回读仍未通过。IDE密码8字段与本地文件均一致；用户确认正常IDE调试可停main读变量，但launch自定义otherInitCommands含probe/reset init/unlock，所以不能视为无复位Attach已成功。演示没有外部运行指示。下一步等待用户正常IDE启动、确认变量有效、继续运行并结束调试、保持供电和USB不重新上电后，由capture接管这一已知运行状态。用户尚未准备，不能擅自恢复测试。完整证据见 fix_20261105_cross_zone_attach.md。

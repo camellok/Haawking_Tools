@@ -53,7 +53,7 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($AuthChecksOnly) { @('auth_success','auth_137','auth_link025','auth_link137','auth_one_open','auth_rejected','auth_missing','auth_timeout') } elseif ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($AuthChecksOnly) { @('auth_success','auth_137','auth_link025','auth_link137','auth_one_open','auth_rejected','auth_missing','auth_missing137','auth_timeout') } elseif ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
@@ -63,11 +63,11 @@ try {
         $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -in @('stall','log_only')) { 5 } else { 8 }
         $caseConfig = if ($scenario -eq 'hx2800137') { Join-Path $tool 'configs/templates/hx2800137/attach.cfg' } elseif ($scenario -eq 'user_config') { $userConfig } else { $config }
         if ($scenario -like 'auth_*') {
-            $chipId = if ($scenario -in @('auth_137','auth_link137')) {'hx2800137_ede'} else {'hx280025_edd'}
+            $chipId = if ($scenario -in @('auth_137','auth_link137','auth_missing137')) {'hx2800137_ede'} else {'hx280025_edd'}
             $caseConfig = Join-Path $tool 'configs/user/auth.cfg'
             $credentialLines=@("set ATTACH_TEMPLATE $chipId",'# A1B2C3D4 should not be archived from comments either.')
             $zones=@(@('A1B2C3D4','11223344','55667788','99AABBCC'),@('1234ABCD','ABCDEF12','98765432','FEDCBA98'))
-            $zoneCount=if($scenario -in @('auth_missing','auth_one_open')){1}else{2}
+            $zoneCount=if($scenario -eq 'auth_missing137'){0}elseif($scenario -in @('auth_missing','auth_one_open')){1}else{2}
             for($zone=0;$zone -lt $zoneCount;$zone++) {for($word=0;$word -lt 4;$word++){$credentialLines += 'set ATTACH_ZONE{0}_KEY{1} 0x{2}' -f ($zone+1),$word,$zones[$zone][$word]}}
             [IO.File]::WriteAllText($caseConfig,($credentialLines -join "`n")+"`n")
         }
@@ -145,32 +145,40 @@ try {
             if($manifest.Configuration.InputFingerprintScope -ne 'SanitizedConfiguration' -or (Get-FileHash -LiteralPath $archivedCfg).Hash.ToLowerInvariant() -ne $manifest.Configuration.InputSha256) {throw 'Sanitized configuration fingerprint mismatch.'}
             if((Get-Content -LiteralPath $archivedCfg -Raw) -match 'ATTACH_ZONE[12]_KEY|should not be archived') {throw 'Credential fields or raw comments were archived.'}
             $tracePath = Join-Path $out 'auth_trace.txt'
-            if ($scenario -eq 'auth_missing') {
+            if ($scenario -in @('auth_missing','auth_missing137')) {
                 if (@(Get-Content $tracePath | Where-Object {$_ -like 'write *'}).Count -ne 0) { throw 'KEY write began before all required credentials were available.' }
                 if ($result.ReadRamBytes -ne 0) { throw 'Captured protected RAM.' }
             } else {
                 $trace = @(Get-Content $tracePath)
-                $base = if ($scenario -in @('auth_137','auth_link137')) {0x219400} else {0x39400}
-                $otp = if ($scenario -in @('auth_137','auth_link137')) {0x640000} else {0x7a0000}
+                $base = if ($scenario -in @('auth_137','auth_link137','auth_missing137')) {0x219400} else {0x39400}
+                $otp = if ($scenario -in @('auth_137','auth_link137','auth_missing137')) {0x640000} else {0x7a0000}
                 $zsb = if ($scenario -eq 'auth_link025') {$otp+0x3e0} elseif ($scenario -eq 'auth_link137') {$otp+0x3c0} else {$otp+0x40}
-                $offsets = if ($scenario -in @('auth_137','auth_link137')) {@(0,4,8)} else {@(0,8,16)}
+                $offsets = if ($scenario -in @('auth_137','auth_link137','auth_missing137')) {@(0,4,8)} else {@(0,8,16)}
                 $expected = @()
                 foreach ($zoneOtp in @($otp, ($otp+0x400))) { foreach ($offset in $offsets) { $expected += 'read {0:X8}' -f ($zoneOtp+$offset) } }
-                $setup1 = if ($scenario -in @('auth_137','auth_link137')) {@(12,16,20,24,28,32,36,40,44)} else {@(32,40,24,28,56,60)}
-                $setup2 = if ($scenario -in @('auth_137','auth_link137')) {@(16,20,24,28,32,36)} else {$setup1}
+                $setup1 = if ($scenario -in @('auth_137','auth_link137','auth_missing137')) {@(12,16,20,24,28,32,36,40,44)} else {@(32,40,24,28,56,60)}
+                $setup2 = if ($scenario -in @('auth_137','auth_link137','auth_missing137')) {@(16,20,24,28,32,36)} else {$setup1}
                 foreach ($offset in $setup1) { $expected += 'read {0:X8}' -f ($otp+$offset) }
                 foreach ($offset in $setup2) { $expected += 'read {0:X8}' -f ($otp+0x400+$offset) }
                 $expected += 'read {0:X8}' -f $base
-                $secondBase=if($scenario -in @('auth_137','auth_link137')){$base+0x80}else{$base+0x50}
+                $secondBase=if($scenario -in @('auth_137','auth_link137','auth_missing137')){$base+0x80}else{$base+0x50}
                 $expected += 'read {0:X8}' -f $secondBase
-                $configOffsets=if($scenario -in @('auth_137','auth_link137')){@(16,20,24,28,32,36,40,44)}else{@(0,4,8,12)}
-                $passwordOffsets=if($scenario -in @('auth_137','auth_link137')){@(0,4,8,12)}else{@(16,20,24,28)}
-                foreach($offsetGroup in @(@{Offsets=$configOffsets},@{Offsets=$passwordOffsets})) {
-                    foreach($block in @($zsb,($zsb+0x400))) {foreach($offset in $offsetGroup.Offsets){$expected += 'read {0:X8}' -f ($block+$offset)}}
+                if($scenario -in @('auth_137','auth_link137','auth_missing137')) {
+                    # Independent transcription of OpenOCD 2.5.32 native reads:
+                    # Z1 configuration differs from Z2; no +0x20/+0x24 ZSB reads.
+                    foreach($offset in @(16,20,24,28,40,44,48,56,60)){$expected += 'read {0:X8}' -f ($zsb+$offset)}
+                    foreach($offset in @(16,20,24,28,40,44,48)){$expected += 'read {0:X8}' -f ($zsb+0x400+$offset)}
+                    foreach($zoneIndex in 0..1) {
+                        foreach($offset in @(0,4,8)){$expected += 'read {0:X8}' -f ($otp+0x400*$zoneIndex+$offset)}
+                        foreach($offset in @(0,4,8,12)){$expected += 'read {0:X8}' -f ($zsb+0x400*$zoneIndex+$offset)}
+                    }
+                } else {
+                    foreach($block in @($zsb,($zsb+0x400))){foreach($offset in @(0,4,8,12)){$expected += 'read {0:X8}' -f ($block+$offset)}}
+                    foreach($block in @($zsb,($zsb+0x400))){foreach($offset in @(16,20,24,28)){$expected += 'read {0:X8}' -f ($block+$offset)}}
                 }
                 foreach ($offset in @(0x20,0x24,0x28,0x2c)) { $expected += 'write {0:X8}' -f ($base+$offset) }
                 $count = if ($scenario -eq 'auth_timeout') {$expected.Count-3} else {$expected.Count}
-                if (($trace[0..($count-1)] -join ',') -cne ($expected[0..($count-1)] -join ',')) { throw 'Authentication address/ordering differs from SDK.' }
+                if (($trace[0..($count-1)] -join ',') -cne ($expected[0..($count-1)] -join ',')) { throw 'Authentication address/ordering differs from the qualified native sequence.' }
                 $expectedWrites = switch ($scenario) {'auth_timeout' {1} 'auth_rejected' {4} 'auth_one_open' {4} default {8}}
                 if (@($trace | Where-Object {$_ -like 'write *'}).Count -ne $expectedWrites) { throw 'Unexpected authentication writes/retry.' }
                 if ($result.ExitCode -eq 0 -and @(Get-Content (Join-Path $out 'refresh_trace.txt')).Count -ne 40) { throw 'Post-authentication register refresh missing.' }
