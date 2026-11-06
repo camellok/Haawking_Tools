@@ -6,25 +6,33 @@ $null = New-Item -ItemType Directory -Path $OutputRoot
 $OutputRoot = (Resolve-Path $OutputRoot).Path
 $tool = Join-Path $OutputRoot 'tool'
 $null = New-Item -ItemType Directory -Path $tool
-foreach ($folder in @('scripts','configs')) { Copy-Item (Join-Path $repo ('tools/hx2000_attach_debug/' + $folder)) $tool -Recurse }
+# Copy maintained inputs only; never duplicate the user's real credentials into fixtures.
+Copy-Item -LiteralPath (Join-Path $repo 'tools/hx2000_attach_debug/scripts') -Destination $tool -Recurse
+$null=New-Item -ItemType Directory -Path (Join-Path $tool 'configs/user') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'tools/hx2000_attach_debug/configs/templates') -Destination (Join-Path $tool 'configs') -Recurse
 $module = Import-Module (Join-Path $tool 'scripts/internal/capture_support.psm1') -Force -PassThru
 $old = $env:HAAWKING_IDE_ROOT
 $env:HAAWKING_IDE_ROOT = 'D:\Haawking-IDE-2.3.17'
 $cfg = Join-Path $tool 'configs/user/board.cfg'
-$secret = Join-Path $tool 'configs/user/password.psd1'
-$good = "@{SchemaVersion=1;Zone1=@('DEADBEEF','10203040','50607080','ABCDEF12')}"
+$good = "set ATTACH_ZONE1_KEY0 DEADBEEF`nset ATTACH_ZONE1_KEY1 10203040`nset ATTACH_ZONE1_KEY2 50607080`nset ATTACH_ZONE1_KEY3 ABCDEF12`n"
 $cases = @(
     @{Name='valid'; Data=$good; Pass=$true}
-    @{Name='placeholder'; Data="@{SchemaVersion=1;Zone1=@('KEY0_HERE','00000000','00000000','00000000')}"; Pass=$false}
-    @{Name='numeric'; Data="@{SchemaVersion=1;Zone1=@(1,2,3,4)}"; Pass=$false}
-    @{Name='short'; Data="@{SchemaVersion=1;Zone1=@('DEADBEEF','10203040','50607080')}"; Pass=$false}
-    @{Name='unknown_zone'; Data="@{SchemaVersion=1;Zone3=@('DEADBEEF','10203040','50607080','ABCDEF12')}"; Pass=$false}
-    @{Name='unknown_schema'; Data=$good.Replace('SchemaVersion=1','SchemaVersion=2'); Pass=$false}
-    @{Name='no_zone'; Data='@{SchemaVersion=1}'; Pass=$false}
-    @{Name='syntax_error'; Data="@{SchemaVersion=1;Zone1=@('DEADBEEF'"; Pass=$false}
-    @{Name='executable'; Data='@{SchemaVersion=1;Zone1=(Get-Process)}'; Pass=$false}
-    @{Name='missing_file'; Data=$good; Reference='missing.psd1'; Pass=$false}
-    @{Name='traversal'; Data=$good; Reference='../password.psd1'; Pass=$false}
+    @{Name='valid_prefixed'; Data=$good.Replace(' DEADBEEF',' 0xDEADBEEF'); Pass=$true}
+    @{Name='valid_quoted'; Data=$good.Replace(' DEADBEEF',' "DEADBEEF"'); Pass=$true}
+    @{Name='valid_zone2'; Data=$good.Replace('ZONE1','ZONE2'); Pass=$true}
+    @{Name='valid_both_zones'; Data=($good+$good.Replace('ZONE1','ZONE2')); Pass=$true}
+    @{Name='no_password'; Data=''; Pass=$true}
+    @{Name='placeholder'; Data=$good.Replace('DEADBEEF','KEY0_HERE'); Pass=$false}
+    @{Name='non_hex'; Data=$good.Replace('DEADBEEF','DEADBEEX'); Pass=$false}
+    @{Name='too_long'; Data=$good.Replace('DEADBEEF','DEADBEEF0'); Pass=$false}
+    @{Name='too_short'; Data=$good.Replace('DEADBEEF','DEADBEE'); Pass=$false}
+    @{Name='negative'; Data=$good.Replace('DEADBEEF','-0000001'); Pass=$false}
+    @{Name='partial'; Data=$good.Replace("set ATTACH_ZONE1_KEY3 ABCDEF12`n",''); Pass=$false}
+    @{Name='duplicate'; Data=($good+"set ATTACH_ZONE1_KEY0 DEADBEEF`n"); Pass=$false}
+    @{Name='unknown_zone'; Data=$good.Replace('ZONE1','ZONE3'); Pass=$false}
+    @{Name='unknown_word'; Data=$good.Replace('KEY3','KEY4'); Pass=$false}
+    @{Name='executable'; Data='set ATTACH_ZONE1_KEY0 [expr 1+1]'; Pass=$false}
+    @{Name='old_file_reference'; Data='set ATTACH_PASSWORD_FILE password.psd1'; Pass=$false}
 )
 $results = @()
 try {
@@ -47,14 +55,27 @@ try {
     }
     & $module { $script:HxProcessFactory = { throw 'PrepareOnly started a backend.' } }
     foreach ($case in $cases) {
-        $reference = if ($case.ContainsKey('Reference')) {$case.Reference} else {'password.psd1'}
-        [IO.File]::WriteAllText($cfg, "set ATTACH_TEMPLATE hx280025_edd`nset ATTACH_PASSWORD_FILE $reference`n")
-        [IO.File]::WriteAllText($secret, $case.Data)
+        [IO.File]::WriteAllText($cfg, "set ATTACH_TEMPLATE hx280025_edd`n"+$case.Data+"# DEADBEEF comment must be omitted`n")
         $result = Invoke-HxCapture -Config $cfg -PrepareOnly
         if (($result.ExitCode -eq 0) -ne $case.Pass) { throw ('Unexpected config result: ' + $case.Name) }
         if (($result | ConvertTo-Json -Depth 10) -match 'DEADBEEF|10203040|50607080|ABCDEF12') { throw 'Credential leaked into preflight result.' }
+        if($case.Pass) {
+            $public = & $module {param($Path) $c=Get-HxConfiguration $Path; return @{Text=$c.SanitizedInput;Hash=$c.InputSha256;Scope=$c.InputFingerprintScope}} $cfg
+            if($public.Text -match 'DEADBEEF|10203040|50607080|ABCDEF12|ATTACH_ZONE[12]_KEY|comment must' -or $public.Scope -ne 'SanitizedConfiguration'){throw 'Source credentials or comments leaked into public configuration.'}
+        }
         $results += @{Name=$case.Name; Pass=$true}
     }
+    [IO.File]::WriteAllText($cfg,"set ATTACH_TEMPLATE hx280025_edd`n"+$good)
+    $first=& $module {param($Path) $c=Get-HxConfiguration $Path; return @{Hash=$c.InputSha256;Text=$c.SanitizedInput}} $cfg
+    $rawFirst=(Get-FileHash -LiteralPath $cfg).Hash.ToLowerInvariant()
+    [IO.File]::WriteAllText($cfg,"set ATTACH_TEMPLATE hx280025_edd`n"+$good.Replace('DEADBEEF','89ABCDEF'))
+    $second=& $module {param($Path) $c=Get-HxConfiguration $Path; return @{Hash=$c.InputSha256;Text=$c.SanitizedInput}} $cfg
+    $rawSecond=(Get-FileHash -LiteralPath $cfg).Hash.ToLowerInvariant()
+    if($first.Hash -cne $second.Hash -or $first.Text -cne $second.Text -or $first.Hash -eq $rawFirst -or $second.Hash -eq $rawSecond -or $rawFirst -eq $rawSecond){throw 'Configuration fingerprint depends on password bytes.'}
+    [IO.File]::AppendAllText($cfg,"set ATTACH_SPEED_KHZ 500`n")
+    $third=& $module {param($Path) (Get-HxConfiguration $Path).InputSha256} $cfg
+    if($third -eq $second.Hash){throw 'Configuration fingerprint ignores public connection parameters.'}
+    $results += @{Name='public_fingerprint_excludes_passwords';Pass=$true}
 } finally { $env:HAAWKING_IDE_ROOT = $old; Remove-Module $module }
 @{Pass=$true; PowerShell=$PSVersionTable.PSVersion.ToString(); Cases=$results} | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $OutputRoot 'result.json') -Encoding UTF8
 Write-Host ('PASS: {0} credential input cases, no hardware access.' -f $results.Count)

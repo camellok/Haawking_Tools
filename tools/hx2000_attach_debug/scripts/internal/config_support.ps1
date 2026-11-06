@@ -23,7 +23,7 @@ function Get-HxConfiguration([string]$Config) {
         foreach ($line in @(Get-Content -LiteralPath $inputPath -Encoding UTF8)) {
             $trimmed = $line.Trim()
             if ($trimmed -eq '' -or $trimmed.StartsWith('#')) { continue }
-            if ($trimmed -notmatch '^set\s+(ATTACH_TEMPLATE|ATTACH_TRANSPORT|ATTACH_SPEED_KHZ|ATTACH_ADAPTER_SERIAL|ATTACH_PASSWORD_FILE)\s+(?:"([A-Za-z0-9._:-]+)"|([A-Za-z0-9._:-]+))$') {
+            if ($trimmed -notmatch '^set\s+(ATTACH_TEMPLATE|ATTACH_TRANSPORT|ATTACH_SPEED_KHZ|ATTACH_ADAPTER_SERIAL|ATTACH_PASSWORD_FILE|ATTACH_ZONE[12]_KEY[0-3])\s+(?:"([A-Za-z0-9._:-]+)"|([A-Za-z0-9._:-]+))$') {
                 throw 'User config permits only documented literal set statements; it is never evaluated as Tcl.'
             }
             $key = $Matches[1]
@@ -79,28 +79,32 @@ function Get-HxConfiguration([string]$Config) {
     if ($values.ContainsKey('ATTACH_ADAPTER_SERIAL')) { $serial = $values.ATTACH_ADAPTER_SERIAL }
     $passwords = @{}
     if ($values.ContainsKey('ATTACH_PASSWORD_FILE')) {
-        try {
-            $name = $values.ATTACH_PASSWORD_FILE
-            if ($name -notmatch '^[A-Za-z0-9_][A-Za-z0-9_-]*\.psd1$') { throw 'Invalid filename.' }
-            $secretPath = Join-Path (Split-Path $inputPath -Parent) $name
-            $item = Get-Item -LiteralPath $secretPath -ErrorAction Stop
-            if ($item.PSIsContainer -or ($item.Attributes -band [IO.FileAttributes]::ReparsePoint) -ne 0 -or $item.Length -gt 16384) { throw 'Invalid file.' }
-            $secret = Import-PowerShellDataFile -LiteralPath $secretPath -ErrorAction Stop
-            if ($secret.SchemaVersion -ne 1 -or $secret.Count -lt 2) { throw 'Invalid schema.' }
-            foreach ($key in $secret.Keys) {
-                if ($key -eq 'SchemaVersion') { continue }
-                if ($key -cnotin @('Zone1','Zone2') -or @($secret[$key]).Count -ne 4) { throw 'Invalid zone.' }
-                $words = @()
-                foreach ($word in $secret[$key]) {
-                    if ($word -isnot [string] -or $word -cnotmatch '^[0-9A-Fa-f]{8}$') { throw 'Invalid word.' }
-                    $words += $word.ToUpperInvariant()
-                }
-                $passwords[$key] = $words
-            }
-        } catch { throw 'Invalid ATTACH_PASSWORD_FILE. Use a local sibling .psd1 with SchemaVersion=1 and Zone1/Zone2 arrays of four quoted 8-digit hex words (KEY0 to KEY3). Details withheld to protect credentials.' }
+        throw 'ATTACH_PASSWORD_FILE is no longer supported. Put ATTACH_ZONE1_KEY0..3 / ATTACH_ZONE2_KEY0..3 directly in the user cfg.'
     }
+    foreach ($zone in 1..2) {
+        $words = @()
+        foreach ($word in 0..3) {
+            $key = 'ATTACH_ZONE{0}_KEY{1}' -f $zone,$word
+            if (-not $values.ContainsKey($key)) { continue }
+            if ($values[$key] -notmatch '^(?:0[xX])?([0-9A-Fa-f]{8})$') {
+                throw ('Invalid ' + $key + ': use exactly eight hexadecimal digits, optionally prefixed with 0x. Value withheld.')
+            }
+            $words += $Matches[1].ToUpperInvariant()
+        }
+        if ($words.Count -notin @(0,4)) { throw ('Zone' + $zone + ' requires all four KEY0..3 fields, or none.') }
+        if ($words.Count -eq 4) { $passwords['Zone' + $zone] = $words }
+    }
+    # Reconstruct only validated public fields. Never archive the source file,
+    # its comments, or a hash of password-bearing bytes.
+    $publicLines = @('# Sanitized configuration. Passwords and source comments omitted.',
+        ('set ATTACH_TEMPLATE ' + $profile.TemplateId), ('set ATTACH_TRANSPORT ' + $transport), ('set ATTACH_SPEED_KHZ ' + $speed))
+    if ($serial -ne '') { $publicLines += 'set ATTACH_ADAPTER_SERIAL ' + $serial }
+    $sanitizedInput = ($publicLines -join "`n") + "`n"
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { $publicHash = ([BitConverter]::ToString($sha.ComputeHash([Text.Encoding]::UTF8.GetBytes($sanitizedInput)))).Replace('-','').ToLowerInvariant() }
+    finally { $sha.Dispose() }
     return [pscustomobject]@{ Profile=$profile; ConfigPath=$cfg; ProfilePath=$psd; InputPath=$inputPath;
-        InputSha256=(Get-HxSha256 $inputPath); ConfigSha256=$selected.ConfigSha256; ProfileSha256=$selected.ProfileSha256;
+        InputSha256=$publicHash; SanitizedInput=$sanitizedInput; InputFingerprintScope='SanitizedConfiguration'; ConfigSha256=$selected.ConfigSha256; ProfileSha256=$selected.ProfileSha256;
         Transport=$transport; SpeedKHz=$speed; Serial=$serial; TotalBytes=$total; Passwords=$passwords }
 }
 

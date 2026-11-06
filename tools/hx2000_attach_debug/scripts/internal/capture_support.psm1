@@ -149,11 +149,12 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.3.2-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.4.0-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
             Configuration=[ordered]@{ TemplateId=$configuration.Profile.TemplateId; InputSha256=$configuration.InputSha256;
+                InputFingerprintScope=$configuration.InputFingerprintScope;
                 ConfigSha256=$configuration.ConfigSha256; ProfileSha256=$configuration.ProfileSha256; Transport=$configuration.Transport;
                 SpeedKHz=$configuration.SpeedKHz; Serial=$configuration.Serial; Qualification=$configuration.Profile.VerificationStatus };
             Environment=[ordered]@{ PowerShell=$PSVersionTable.PSVersion.ToString(); IdeRoot=$tools.IdeRoot; Tools=$tools; Versions=$null };
@@ -172,7 +173,7 @@ function Invoke-HxCapture {
         Save-HxCapture $context
         Copy-Item -LiteralPath $configuration.ConfigPath -Destination (Join-Path $outputPath 'configuration/attach.cfg')
         Copy-Item -LiteralPath $configuration.ProfilePath -Destination (Join-Path $outputPath 'configuration/capture.psd1')
-        Copy-Item -LiteralPath $configuration.InputPath -Destination (Join-Path $outputPath 'configuration/selected_input.cfg')
+        [IO.File]::WriteAllText((Join-Path $outputPath 'configuration/selected_input.cfg'), $configuration.SanitizedInput, (New-Object Text.UTF8Encoding($false)))
         Set-HxStage $context 'Check tool versions'
         $ocdVersion = Get-HxVersion $context 'OpenOcdVersion' $tools.OpenOcd
         $gdbVersion = Get-HxVersion $context 'GdbVersion' $tools.Gdb

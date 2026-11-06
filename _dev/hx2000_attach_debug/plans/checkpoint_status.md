@@ -1,9 +1,11 @@
 # 执行接续记录
 
-更新日期：2026-11-05
+更新日期：2026-11-06
 分支：refactor/hx2000_attach_debug
 
 ## 当前检查点
+
+2026-11-06 最新：用户批准密码合并进同一个用户cfg，已完成0.4.0-dev实现与本地迁移。hx280025_board.cfg内两区8项逐字验证一致后，旧hx280025_password.psd1已移除，当前PrepareOnly成功且HardwareAccess=false。只读解析ATTACH_ZONE1_KEY0..3、ATTACH_ZONE2_KEY0..3，8位hex可带0x；旧ATTACH_PASSWORD_FILE明确报迁移错误、不打开独立文件。selected_input.cfg只由非密码连接字段重建，丢弃KEY字段及原注释；InputSha256只覆盖其UTF8字节，Scope=SanitizedConfiguration，密码变化不改指纹。PS5.1/7各20输入/SDK/指纹用例和各8模拟采集用例通过（归档泄露检查含注释、错误认证、超时）。测试不再复制真实configs/user内容；另清理了13份agent旧夹具中与当前密码逐字一致的独立文件副本，不触碰captures。未连接板子，上一轮硬件暂停仍有效，下一步仍等待用户准备已知运行状态再接管。详见change_20261106_inline_credentials.md。用户三个IDE文件改动继续保留未提交。
 
 2026-11-05 15:15 最新停止点：用户明确“先保存进度，稍后再做”，不再操作硬件，不自动重试、复位、恢复运行。0.3.2-dev 正式脚本已完成双区跨区锁存读取、Tcl 先认证后 GDB、同一持久 Tcl 连接 shutdown、PC/SP 同时零值警告、清理阶段诊断。板上最新 auth_before_gdb_002 两区CR=60、45056/45056字节、Halt=true、Cleanup=true、OpenOCD/GDB退出码均0、Partial/1；但PC/SP=0且应用RAM为零，有效现场回读仍未通过。IDE密码8字段与本地文件均一致；用户确认正常IDE调试可停main读变量，但launch自定义otherInitCommands含probe/reset init/unlock，所以不能视为无复位Attach已成功。演示没有外部运行指示。下一步等待用户正常IDE启动、确认变量有效、继续运行并结束调试、保持供电和USB不重新上电后，由capture接管这一已知运行状态。用户尚未准备，不能擅自恢复测试。完整证据见 fix_20261105_cross_zone_attach.md。
 

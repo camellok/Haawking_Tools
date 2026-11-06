@@ -49,11 +49,13 @@ $LASTEXITCODE
 
 按对应型号 SDK 的 Link Pointer 选取 ZSB，并按厂商调试器顺序读取两个 Zone 的配置区，再读取两个 Zone 的密码锁存区，完成这些前置读取后才允许写任一 Zone 的 CSMKEY。每区四个 KEY 在同一 Tcl 请求中连续写入，立即复查 CR。每个受保护 Zone 仅尝试一次；错误、超时或未确认开放即停止，不试默认密码，不复位、不擦除，不调用 Flash probe、ROM 程序或通用 unlock。只有认证通过后才连接 GDB，再清除其缓存，各寄存器通过 OpenOCD `reg <name> force` 强制回读。HX280025 双区 CR=0x60 已板上验证；寄存器与应用 SRAM 的有效现场回读仍未通过，不能把认证成功等同于采集验证完成。HX2800137 仅完成模拟验证；ALLZERO/ALLONE 原始标志只记录，不据此断言芯片损坏。
 
-manifest.Security 记录各 Zone 的 Before（初始化前）、AfterLatch（锁存读取后）、After（最终）、Attempted（是否尝试 KEY 写入）、Status，以及 BackendLogsSuppressed。初始化后已开放的区不会写 KEY。敏感初始化开始后所有后端日志停止落盘（含退出阶段的延迟回显），不会归档密码文件或 dummy read 的值；认证失败错误也会脱敏。结构化结果及 SRAM 正常保存，因此日志截断属于预期行为。Tcl 使用同一条持久控制连接发送命令与 shutdown；CleanupDiagnostics 记录退出码、强制终止等情况，不含命令、密码或后端原始错误文本。
+manifest.Security 记录各 Zone 的 Before（初始化前）、AfterLatch（锁存读取后）、After（最终）、Attempted（是否尝试 KEY 写入）、Status，以及 BackendLogsSuppressed。初始化后已开放的区不会写 KEY。敏感初始化开始后所有后端日志停止落盘（含退出阶段的延迟回显），不会归档密码值或 dummy read 的值；认证失败错误也会脱敏。结构化结果及 SRAM 正常保存，因此日志截断属于预期行为。Tcl 使用同一条持久控制连接发送命令与 shutdown；CleanupDiagnostics 记录退出码、强制终止等情况，不含命令、密码或后端原始错误文本。
 
 0.3.1-dev 修正主机 Attach 的前置条件：先读取两个 Zone 的三个物理 OTP Link Pointer，加载影子指针，再选择 ZSB；不能假定 Boot ROM 已完成加载。按厂商调试器读取 ZSB 配置与密码字，所有读取值都不写入日志。HX280025 的密码字位于 ZSB+0x10..0x1c，HX2800137 位于 ZSB+0x00..0x0c。清单仅记录加载后的 LinkPointer 与 ZsbAddress，便于核实所选区域，不保存密码区内容。
 
 0.3.2-dev 修正跨 Zone 顺序、认证早于 GDB 的时序和持久 Tcl 通道清理。PC 与 SP 同时为零时，即使其他寄存器非零也会产生 ReadbackWarnings，结果不能为 Complete。实际测试中曾出现认证成功、45056 字节传输完成但 PC/SP 和应用 RAM 仍为零，ELF 分析会拒绝 PC 位于可执行范围之外的输入。该问题仍在排查；不要用 reset init、设置 PC 或烧录的办法制造 Attach 成功结果。
+
+0.4.0-dev 将密码合入用户 cfg：ATTACH_ZONE1_KEY0..3、ATTACH_ZONE2_KEY0..3 各接受八位十六进制数，可带 0x。原 ATTACH_PASSWORD_FILE 不再支持。采集包中的 selected_input.cfg 是仅含连接参数的脱敏重建结果，原始注释也不复制。Configuration.InputFingerprintScope=SanitizedConfiguration 表示 InputSha256 只覆盖脱敏副本，不覆盖密码，不是原用户文件的摘要。旧采集包缺少此 Scope 时沿用其原格式解释。本次仅调整配置、脱敏与归档，既有 PC/SP 回读问题仍未解决。
 
 | 文件 | 内容 |
 | --- | --- |
@@ -61,7 +63,7 @@ manifest.Security 记录各 Zone 的 Before（初始化前）、AfterLatch（锁
 | manifest.json | SchemaVersion=1，环境/配置指纹、区域、块清单、SHA256、缺口和错误 |
 | registers.json | PC、x0–x31、7 个 CSR，每项为 Read、Missing 或 NotAttempted |
 | memory/*.bin | 原始二进制，每块最多 1024 字节，只保存地址连续、响应完整的块 |
-| configuration/ | 模板、采集描述、所选输入的副本 |
+| configuration/ | 模板、采集描述、所选输入的脱敏副本（不含密码或原注释） |
 | logs/ | 本次后端 stdout/stderr 和 GDB 命令 |
 
 CSR 为 mstatus、mie、mtvec、mepc、mcause、mtval、mip；不可读或未暴露时记为 Missing，不猜测值。预设 SRAM：HX280025 为 45056 字节，HX2800137 为 32768 字节，来自原厂工程，实际可读性待板上验收。

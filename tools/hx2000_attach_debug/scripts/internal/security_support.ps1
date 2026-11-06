@@ -74,7 +74,7 @@ function Invoke-HxSecurity($Context) {
         # the first write, but allow password-free capture of zones opened by reads.
         foreach ($record in $records) {
             if ($record.Status -eq 'Protected' -and -not $Context.Configuration.Passwords.ContainsKey($record.Zone)) {
-                $credentialError = 'DCSM ' + $record.Zone + ' is protected. Configure ATTACH_PASSWORD_FILE with this zone. No KEY write attempted.'
+                $credentialError = 'DCSM ' + $record.Zone + ' is protected. Configure ATTACH_' + $record.Zone.ToUpperInvariant() + '_KEY0..3 in the user cfg. No KEY write attempted.'
                 throw $credentialError
             }
         }

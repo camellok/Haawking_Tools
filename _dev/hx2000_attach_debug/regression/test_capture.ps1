@@ -7,7 +7,10 @@ if (Test-Path -LiteralPath $OutputRoot) { throw 'Use a new regression output dir
 $null = New-Item -ItemType Directory -Path $OutputRoot
 $tool = Join-Path $OutputRoot 'tool with spaces'
 $null = New-Item -ItemType Directory -Path $tool
-foreach ($folder in @('scripts','configs')) { Copy-Item -LiteralPath (Join-Path $repo ('tools/hx2000_attach_debug/' + $folder)) -Destination $tool -Recurse }
+# Copy maintained inputs only; never duplicate the user's real credentials into fixtures.
+Copy-Item -LiteralPath (Join-Path $repo 'tools/hx2000_attach_debug/scripts') -Destination $tool -Recurse
+$null=New-Item -ItemType Directory -Path (Join-Path $tool 'configs/user') -Force
+Copy-Item -LiteralPath (Join-Path $repo 'tools/hx2000_attach_debug/configs/templates') -Destination (Join-Path $tool 'configs') -Recurse
 # Certification is simulated ONLY in this disposable fake-backend copy.
 foreach ($chip in @('hx2800137','hx280025')) {
     $file = Join-Path $tool ('configs/templates/' + $chip + '/capture.psd1')
@@ -62,10 +65,11 @@ try {
         if ($scenario -like 'auth_*') {
             $chipId = if ($scenario -in @('auth_137','auth_link137')) {'hx2800137_ede'} else {'hx280025_edd'}
             $caseConfig = Join-Path $tool 'configs/user/auth.cfg'
-            [IO.File]::WriteAllText($caseConfig, "set ATTACH_TEMPLATE $chipId`nset ATTACH_PASSWORD_FILE auth.psd1`n")
-            $credentials = "@{ SchemaVersion=1; Zone1=@('A1B2C3D4','11223344','55667788','99AABBCC'); Zone2=@('1234ABCD','ABCDEF12','98765432','FEDCBA98') }"
-            if ($scenario -in @('auth_missing','auth_one_open')) { $credentials = "@{ SchemaVersion=1; Zone1=@('A1B2C3D4','11223344','55667788','99AABBCC') }" }
-            [IO.File]::WriteAllText((Join-Path $tool 'configs/user/auth.psd1'), $credentials)
+            $credentialLines=@("set ATTACH_TEMPLATE $chipId",'# A1B2C3D4 should not be archived from comments either.')
+            $zones=@(@('A1B2C3D4','11223344','55667788','99AABBCC'),@('1234ABCD','ABCDEF12','98765432','FEDCBA98'))
+            $zoneCount=if($scenario -in @('auth_missing','auth_one_open')){1}else{2}
+            for($zone=0;$zone -lt $zoneCount;$zone++) {for($word=0;$word -lt 4;$word++){$credentialLines += 'set ATTACH_ZONE{0}_KEY{1} 0x{2}' -f ($zone+1),$word,$zones[$zone][$word]}}
+            [IO.File]::WriteAllText($caseConfig,($credentialLines -join "`n")+"`n")
         }
         if ($scenario -eq 'unverified') {
             & $module { $script:HxForceUnverifiedForTest = $true }
@@ -137,6 +141,9 @@ try {
                 if ($evidence.Extension -ne '.bin' -and [IO.File]::ReadAllText($evidence.FullName) -match 'A1B2C3D4|11223344|55667788|99AABBCC|1234ABCD|ABCDEF12|98765432|FEDCBA98') { throw 'Credential leaked into evidence.' }
             }
             if ($result.ExitCode -ne 0 -and $state.Calls.Contains('Gdb')) { throw 'GDB accessed protected core registers before authentication.' }
+            $archivedCfg=Join-Path $out 'configuration/selected_input.cfg'
+            if($manifest.Configuration.InputFingerprintScope -ne 'SanitizedConfiguration' -or (Get-FileHash -LiteralPath $archivedCfg).Hash.ToLowerInvariant() -ne $manifest.Configuration.InputSha256) {throw 'Sanitized configuration fingerprint mismatch.'}
+            if((Get-Content -LiteralPath $archivedCfg -Raw) -match 'ATTACH_ZONE[12]_KEY|should not be archived') {throw 'Credential fields or raw comments were archived.'}
             $tracePath = Join-Path $out 'auth_trace.txt'
             if ($scenario -eq 'auth_missing') {
                 if (@(Get-Content $tracePath | Where-Object {$_ -like 'write *'}).Count -ne 0) { throw 'KEY write began before all required credentials were available.' }
