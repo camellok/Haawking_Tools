@@ -1,0 +1,133 @@
+﻿[CmdletBinding()]
+param([Parameter(Mandatory)][string]$OutputRoot,[string]$IdeRoot='D:\Haawking-IDE-2.3.17')
+# No-step standalone hardware experiment. Does not import or execute capture code.
+$ErrorActionPreference='Stop'
+if(@(Get-Process | Where-Object {$_.ProcessName -match 'openocd|gdb'}).Count){throw 'Existing debugger detected; leave it untouched.'}
+$repo=(Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
+$OutputRoot=$ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($OutputRoot)
+if(Test-Path -LiteralPath $OutputRoot){throw 'Choose a new output directory.'}
+$null=New-Item -ItemType Directory -Path $OutputRoot
+$records=New-Object 'System.Collections.Generic.List[object]'
+$security=New-Object 'System.Collections.Generic.List[object]'
+$keys=@{};$client=$null;$process=$null;$failed=$false;$errorType=$null;$finalHalt=$false;$clean=$false;$stepIssued=$false;$resumeIssued=$false
+function Invoke-Control([string]$Command,[bool]$Private=$false) {
+    $request='set ps_rc [catch {capture {'+$Command+'}} ps_reply]; format "%d\n%s" $ps_rc $ps_reply'
+    $bytes=[Text.Encoding]::ASCII.GetBytes($request+[char]26);$stream=$client.GetStream();$stream.Write($bytes,0,$bytes.Length)
+    $reply=New-Object Text.StringBuilder;$buffer=New-Object byte[] 4096
+    do {$count=$stream.Read($buffer,0,$buffer.Length);if($count -eq 0){throw 'Control socket closed.'};$null=$reply.Append([Text.Encoding]::UTF8.GetString($buffer,0,$count));if($reply.Length -gt 65536){throw 'Oversized response.'}}while($reply.ToString().IndexOf([char]26) -lt 0)
+    $match=[regex]::Match($reply.ToString().TrimEnd([char]26).Replace("`r",''),'^(-?\d+)\n(.*)$',[Text.RegularExpressions.RegexOptions]::Singleline)
+    if(-not $match.Success){throw 'Malformed response.'}
+    $result=[pscustomobject]@{Success=($match.Groups[1].Value -eq '0');Console=$match.Groups[2].Value}
+    if(-not $Private){$records.Add([ordered]@{Stage=$script:phase;Command=$Command;Success=$result.Success;Console=$result.Console})}
+    return $result
+}
+function Read-Word([long]$Address) {
+    $r=Invoke-Control ('mdw 0x{0:X8} 1' -f $Address) $true
+    $pattern='(?im)^\s*0x'+('{0:x8}' -f $Address)+':\s*([0-9a-f]{8})\s*$'
+    if(-not $r.Success -or $r.Console -notmatch $pattern){throw 'Private word read failed.'}
+    return [Convert]::ToInt64($Matches[1],16)
+}
+function Read-State([string]$Label) {
+    $script:phase=$Label;Write-Host ('Standalone PowerShell: '+$Label)
+    foreach($cmd in @('targets','reg pc force','reg sp force','reg ra force','reg dcsr force','mdw 0x00010320 12',
+        'mdw 0x00010018 1','mdw 0x00039430 1','mdw 0x00039480 1','mdw 0x00038E50 1','riscv dmi_read 0x10','riscv dmi_read 0x11')){$null=Invoke-Control $cmd}
+    foreach($number in @(0x300,0x305,0x341,0x342,0x343)) {
+        # Debug COMMAND requests a CSR read: transfer=1, write/postexec=0.
+        $cmd='riscv dmi_write 0x17 0x{0:X8}' -f (0x00220000 -bor $number)
+        $r=Invoke-Control $cmd;if(-not $r.Success){throw 'CSR read request failed.'}
+        $timer=[Diagnostics.Stopwatch]::StartNew()
+        do {
+            $r=Invoke-Control 'riscv dmi_read 0x16'
+            if(-not $r.Success -or $r.Console.Trim() -notmatch '^0x([0-9a-fA-F]+)$'){throw 'Cannot validate CSR read status.'}
+            $status=[Convert]::ToUInt32($Matches[1],16)
+            if(($status -band 0x1000) -eq 0){break}
+            if($timer.ElapsedMilliseconds -gt 2000){throw 'CSR read busy timeout.'}
+            Start-Sleep -Milliseconds 10
+        }while($true)
+        if(($status -band 0x700) -ne 0){throw 'CSR abstract command error.'}
+        $r=Invoke-Control 'riscv dmi_read 0x04';if(-not $r.Success){throw 'CSR DATA0 read failed.'}
+        $records.Add([ordered]@{Stage=$script:phase;CsrNumber=('0x{0:X3}' -f $number);Value=$r.Console.Trim();AbstractStatus=('0x{0:X8}' -f $status)})
+    }
+}
+try {
+    # Parse only local credential data; never execute the local cfg as Tcl.
+    foreach($line in [IO.File]::ReadAllLines((Join-Path $repo 'tools/hx2000_attach_debug/configs/user/hx280025_board.cfg'))) {
+        if($line -match '^\s*set\s+(ATTACH_ZONE[12]_KEY[0-3])\s+(.+?)\s*$') {
+            $name=$Matches[1];$value=($Matches[2] -split '\s+#',2)[0].Trim().Trim([char[]]@('{','}','"',"'"))
+            if($value -notmatch '^(?:0x)?([0-9a-fA-F]{8})$'){throw 'Invalid private credential syntax.'}
+            if($keys.ContainsKey($name)){throw 'Duplicate private credential field.'};$keys[$name]=$Matches[1]
+        }
+    }
+    $listener=New-Object Net.Sockets.TcpListener([Net.IPAddress]::Loopback,0);$listener.Start();$port=$listener.LocalEndpoint.Port;$listener.Stop()
+    $exe=Join-Path $IdeRoot 'haawking-tools/openocd/bin/openocd.exe'
+    $template=Join-Path $repo 'tools/hx2000_attach_debug/configs/templates/hx280025/attach.cfg'
+    $nativeArgs=@('-f',$template,'-c','gdb_port disabled','-c',('tcl_port '+$port),'-c','riscv set_command_timeout_sec 3',
+        '-c','proc jtag_init {} {jtag arp_init}','-c','init')
+    $start=New-Object Diagnostics.ProcessStartInfo;$start.FileName=$exe
+    $start.Arguments=(@($nativeArgs | ForEach-Object {'"'+$_+'"'}) -join ' ')
+    $start.UseShellExecute=$false;$start.CreateNoWindow=$true;$start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
+    $process=New-Object Diagnostics.Process;$process.StartInfo=$start;$null=$process.Start()
+    # Backend output is kept private in memory, including delayed credential echoes.
+    $stdout=$process.StandardOutput.ReadToEndAsync();$stderr=$process.StandardError.ReadToEndAsync()
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    do {
+        if($process.HasExited){throw 'Owned OpenOCD exited during startup.'}
+        $client=New-Object Net.Sockets.TcpClient
+        try {$client.Connect('127.0.0.1',$port)}catch{$client.Close();$client=$null;Start-Sleep -Milliseconds 50}
+        if($timer.ElapsedMilliseconds -gt 20000){throw 'Startup timed out.'}
+    }while($null -eq $client)
+    $client.ReceiveTimeout=12000;$client.SendTimeout=2000
+    $script:phase='initial halt';$r=Invoke-Control 'halt';if(-not $r.Success){throw 'Initial halt failed.'}
+    Read-State 'before authentication'
+    $script:phase='authentication';Write-Host 'Standalone PowerShell: authenticate (private output suppressed)'
+    $zones=@(@{Name='ZONE1';Base=0x39400L;Otp=0x7a0000L},@{Name='ZONE2';Base=0x39450L;Otp=0x7a0400L})
+    foreach($z in $zones){$z.Before=Read-Word ($z.Base+0x30)}
+    if(@($zones | Where-Object {($_.Before -band 0x60) -ne 0x60}).Count) {
+        foreach($z in $zones){foreach($off in @(0,8,0x10)){$null=Read-Word ($z.Otp+$off)}}
+        foreach($z in $zones){foreach($off in @(0x20,0x28,0x18,0x1c,0x38,0x3c)){$null=Read-Word ($z.Otp+$off)}}
+        foreach($z in $zones){$link=Read-Word $z.Base;$z.Zsb=$z.Otp+0x40;for($bit=28;$bit -ge 0;$bit--){if(($link -band (1L -shl $bit)) -eq 0){$z.Zsb=$z.Otp+($bit+3)*0x20;break}}}
+        # Cross-zone configuration reads, then cross-zone password latch reads.
+        foreach($offsets in @(@(0,4,8,12),@(0x10,0x14,0x18,0x1c))){foreach($z in $zones){foreach($off in $offsets){$null=Read-Word ($z.Zsb+$off)}}}
+        foreach($z in $zones){
+            if(((Read-Word ($z.Base+0x30)) -band 0x60) -eq 0x60){continue}
+            for($i=0;$i -lt 4;$i++){if(-not $keys.ContainsKey(('ATTACH_'+$z.Name+'_KEY'+$i))){throw 'Missing configured zone credential.'}}
+        }
+        foreach($z in $zones){
+            if(((Read-Word ($z.Base+0x30)) -band 0x60) -eq 0x60){continue}
+            $commands=for($i=0;$i -lt 4;$i++){'mww 0x{0:X8} 0x{1}' -f ($z.Base+0x20+4*$i),$keys[('ATTACH_'+$z.Name+'_KEY'+$i)]}
+            $r=Invoke-Control ($commands -join '; ') $true
+            if(-not $r.Success -or ((Read-Word ($z.Base+0x30)) -band 0x60) -ne 0x60){throw 'Authentication failed; no retry.'}
+        }
+    }
+    foreach($z in $zones){$security.Add([ordered]@{Zone=$z.Name;Before=('0x{0:X8}' -f $z.Before);After=('0x{0:X8}' -f (Read-Word ($z.Base+0x30)))})}
+    $keys.Clear();$commands=$null;$value=$null
+    Read-State 'after authentication'
+    $script:phase='full speed';Write-Host 'Standalone PowerShell: resume at current PC for about 200 ms';$resumeIssued=$true
+    $r=Invoke-Control 'resume';if(-not $r.Success){throw 'Resume command failed.'}
+    $script:phase='while running'
+    $null=Invoke-Control 'targets';$null=Invoke-Control 'riscv dmi_read 0x11'
+    Start-Sleep -Milliseconds 200
+    $script:phase='halt after full speed'
+    $r=Invoke-Control 'halt';if(-not $r.Success){throw 'Halt after run failed.'}
+    Read-State 'after run and halt'
+} catch {$failed=$true;$errorType=$_.Exception.GetType().FullName}
+finally {
+    $script:phase='cleanup'
+    if($null -ne $client -and $client.Connected){
+        try {$null=Invoke-Control 'halt';$r=Invoke-Control 'targets';$finalHalt=$r.Success -and $r.Console -match '\briscv.cpu\b[^\r\n]*\bhalted\s*'}catch{}
+        try {$null=Invoke-Control 'shutdown'}catch{}
+        $client.Close()
+    }
+    if($null -ne $process){
+        if(-not $process.HasExited -and -not $process.WaitForExit(5000)){$process.Kill();$process.WaitForExit()}
+        $clean=$process.HasExited;$backendExit=$process.ExitCode
+        $discard=$stdout.GetAwaiter().GetResult();$discard=$null;$discard=$stderr.GetAwaiter().GetResult();$discard=$null
+        $process.Dispose()
+    }
+    $keys.Clear();$commands=$null;$value=$null
+    $report=[ordered]@{Failed=$failed;ErrorType=$errorType;IndependentPowerShell=$true;CaptureCodeImported=$false;GdbStarted=$false;
+        StepIssued=$stepIssued;ResumeIssued=$resumeIssued;ResetProgramEraseSetPcIssued=$false;Security=$security.ToArray();
+        Reads=$records.ToArray();FinalHaltConfirmed=$finalHalt;CleanupComplete=$clean;BackendExitCode=$backendExit;BackendLogsSaved=$false}
+    $report | ConvertTo-Json -Depth 8 | Set-Content (Join-Path $OutputRoot 'run_only_result.json') -Encoding UTF8
+}
+[pscustomobject]@{Output=$OutputRoot;Failed=$failed;StepIssued=$stepIssued;ResumeIssued=$resumeIssued;FinalHaltConfirmed=$finalHalt;CleanupComplete=$clean}|ConvertTo-Json

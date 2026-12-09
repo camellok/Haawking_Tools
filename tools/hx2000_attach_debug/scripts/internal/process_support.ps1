@@ -244,7 +244,9 @@ function Invoke-HxMonitor($Context, [string]$Command) {
             if ($reply.ToString().IndexOf([char]26) -ge 0) { break }
         }
         $text = $reply.ToString().TrimEnd([char]26).Replace("`r",'')
-        $match = [regex]::Match($text, '^(\d+)\n(.*)$', [Text.RegularExpressions.RegexOptions]::Singleline)
+        # Vendor commands can propagate negative Jim return codes (e.g. -4).
+        # Only zero means success; preserve valid failure responses for callers.
+        $match = [regex]::Match($text, '^(-?\d+)\n(.*)$', [Text.RegularExpressions.RegexOptions]::Singleline)
         if (-not $match.Success) { throw 'Malformed control response.' }
         Set-HxProgress $Context
         return [pscustomobject]@{ Success=($match.Groups[1].Value -eq '0'); Console=$match.Groups[2].Value }

@@ -37,15 +37,17 @@ try {
             $client.Close();$client=$null
             $controlOk=Invoke-HxMonitor $context 'echo HX_MONITOR_OK'
             $controlError=Invoke-HxMonitor $context 'error HX_MONITOR_EXPECTED_ERROR'
+            $controlNegative=Invoke-HxMonitor $context 'proc hx_negative {} {return -code -4 HX_MONITOR_NEGATIVE_ERROR}; hx_negative'
             # Vendor echo uses stdout directly, while mdw/targets use captured logs.
             if(-not $controlOk.Success -or $controlError.Success){throw 'Native capture/catch control protocol failed.'}
+            if($controlNegative.Success -or $controlNegative.Console -notmatch 'HX_MONITOR_NEGATIVE_ERROR'){throw 'Negative native return code was not preserved as failure.'}
         } finally {
             if($null -ne $client){$client.Close()}
             $clean=Stop-HxBackends $context
         }
         $log=Get-Content (Join-Path $Output 'logs/OpenOcd.log') -Raw
         if(-not $clean -or $log -match 'Listening on port'){throw 'Native listener behavior or cleanup differs from the diagnosis.'}
-        return [ordered]@{Pass=$true;HardwareAccess=$false;AdapterConfigured=$false;TargetConfigured=$false;NoInit=$true;TclListening=$true;TclHostExpression='2';ControlProtocolVerified=$true;StandardReadyMessageAbsent=$true;GdbDisabled=$true;CleanupComplete=$clean}
+        return [ordered]@{Pass=$true;HardwareAccess=$false;AdapterConfigured=$false;TargetConfigured=$false;NoInit=$true;TclListening=$true;TclHostExpression='2';ControlProtocolVerified=$true;NegativeCodeRejectedAsFailure=$true;StandardReadyMessageAbsent=$true;GdbDisabled=$true;CleanupComplete=$clean}
     } $OutputRoot (Join-Path $IdeRoot 'haawking-tools/openocd/bin/openocd.exe')
     $report|ConvertTo-Json|Set-Content (Join-Path $OutputRoot 'result.json') -Encoding UTF8
     $report|ConvertTo-Json
