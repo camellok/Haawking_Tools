@@ -1,0 +1,11 @@
+{
+  "schemaVersion": 1,
+  "toolchains": {
+    "haawking-2.3.17": {
+      "ideRoot": "C:/replace-with-your-installation/Haawking-IDE-2.3.17",
+      "ideVersion": "V2.3.17Pre",
+      "backend": "cdt-headless",
+      "verification": "unverified"
+    }
+  }
+}

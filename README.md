@@ -10,6 +10,7 @@
 
 | 工具 | 用途 | 适用产品 / 环境 | 使用说明 |
 | --- | --- | --- | --- |
+| haawking-dev-env | 共用工具链登记、工程识别、环境检查、隔离构建及 Codex 入口 | Windows / PowerShell 7；IDE 2.3.17Pre 离线验证，新聊天发现待验收 | [使用说明](tools/haawking-dev-env/README.md) |
 | hx2000_attach_debug | 现场寄存器/SRAM 采集与 ELF 辅助离线分析，附可分离演示 | HX2800137 / HX280025；构建和离线闭环通过，待板上验收 | [使用说明](tools/hx2000_attach_debug/README.md) |
 
 ## 目录结构

@@ -1,6 +1,6 @@
 # Haawking 个人共用开发环境设计
 
-日期：2026-12-09。状态：会话方案已认可，本文待用户审阅；尚未实施共用化迁移。
+日期：2026-12-09。状态：用户已认可设计并授权实施；工具命名 Haawking Dev Env。
 
 ## 目标与使用者
 
@@ -20,10 +20,10 @@
 
 ## 总体结构与路径
 
-共用包放在当前仓库 `tools/haawking-environment/`，遵循仓库工具目录规范；本机所有工程调用这一份脚本。内部模块按实际需要拆分，不为每个动作建立一套独立框架。
+共用包放在当前仓库 `tools/haawking-dev-env/`，遵循仓库工具目录规范；本机所有工程调用这一份脚本。内部模块按实际需要拆分，不为每个动作建立一套独立框架。
 
 ```text
-tools/haawking-environment/
+tools/haawking-dev-env/
   README.md
   .gitignore
   scripts/
@@ -41,7 +41,7 @@ tools/haawking-environment/
   .local/
     toolchains.local.json
 
-用户技能目录/haawking-environment/
+用户技能目录/haawking-dev-env/
   SKILL.md
   installation.local.json
 
@@ -50,7 +50,7 @@ tools/haawking-environment/
   runs/                        # 运行生成，不参与源码版本管理
 ```
 
-`.local/` 整体忽略。工具链登记文件在本机共用包中仅一份。可分发源码和示例使用占位路径；真实绝对路径不得进入仓库提交。技能规范以官方支持的用户技能位置为准，首选 `C:\Users\lutia\.agents\skills\haawking-environment`，安装前核实当前客户端支持情况。
+`.local/` 整体忽略。工具链登记文件在本机共用包中仅一份。可分发源码和示例使用占位路径；真实绝对路径不得进入仓库提交。技能规范以官方支持的用户技能位置为准，首选 `C:\Users\lutia\.codex\skills\haawking-dev-env`，安装前核实当前客户端支持情况。
 
 安装技能的 `installation.local.json` 只保存共用包绝对路径。Skill 先读此绑定，然后读取共用包内本机登记表；不维护第二份工具链列表。共用包移动后更新这个绑定，失效时给出明确诊断。
 
