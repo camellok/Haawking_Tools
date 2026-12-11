@@ -16,22 +16,6 @@
     ExitHaltVerified = $false
     PcRegister = 'pc'
     GprCount = 32
-    # Password layout from vendor dcsm.c/h; host latch sequence from OpenOCD
-    # 2.5.32 hxs320f2800137_edb_unlock. Addresses are bytes.
-    Security = @{
-        OpenMask = 0x600000; LinkTopBit = 13; LinkBias = 2; LinkStride = 0x40
-        OtpLinkOffsets = @(0x0,0x4,0x8)
-        # This device's CSMPSWD0..3 are at ZSB+0x00..0x0c, not +0x10.
-        ZsbReadOffsets = @(0x0,0x4,0x8,0xc,0x10,0x14,0x18,0x1c,0x28,0x2c,0x30,0x38,0x3c)
-        ZsbPasswordOffsets = @(0x0,0x4,0x8,0xc)
-        ReloadOtpLinkPointersBeforePassword = $true
-        Zones = @(
-            @{ Name = 'Zone1'; Base = 0x219400; OtpBase = 0x640000; OtpSetupOffsets = @(0xc,0x10,0x14,0x18,0x1c,0x20,0x24,0x28,0x2c)
-               ZsbConfigOffsets = @(0x10,0x14,0x18,0x1c,0x28,0x2c,0x30,0x38,0x3c) }
-            @{ Name = 'Zone2'; Base = 0x219480; OtpBase = 0x640400; OtpSetupOffsets = @(0x10,0x14,0x18,0x1c,0x20,0x24)
-               ZsbConfigOffsets = @(0x10,0x14,0x18,0x1c,0x28,0x2c,0x30) }
-        )
-    }
     # Chip-wide candidates from the supplied vendor linker MEMORY layout.
     # End is exclusive, addresses/lengths are bytes. Not a customer stack limit.
     RamRegions = @(

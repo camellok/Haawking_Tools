@@ -1,5 +1,6 @@
 /* Shared diagnostic-tool demonstration; not production application code. */
 #include "demo_app.h"
+#include "device.h"
 
 /* Keep an inspectable call chain without changing vendor project flags. */
 #if defined(__clang__)
@@ -40,8 +41,6 @@ static DEMO_FUNCTION void demoStallEntry(void)
 
 static DEMO_FUNCTION void demoProcessCycle(void)
 {
-    uint32_t delay;
-
     g_demo_counter++;
     g_demo_status.iteration = g_demo_counter;
     g_demo_samples[0] = g_demo_counter;
@@ -55,15 +54,23 @@ static DEMO_FUNCTION void demoProcessCycle(void)
         demoStallEntry();
     }
 
-    /* Iteration pacing only; not a calibrated timer or elapsed-seconds claim. */
-    for (delay = 0U; delay < 256U; delay++)
+    if ((g_demo_counter % DEMO_LED_TOGGLE_ITERATIONS) == 0U)
     {
-        __asm__ volatile ("nop" : : : "memory");
+        GPIO_togglePin(DEVICE_GPIO_PIN_LED1);
     }
+
+    /* Foreground pacing makes LED activity stop when this call chain stalls. */
+    DEVICE_DELAY_US(DEMO_CYCLE_DELAY_US);
 }
 
 DEMO_FUNCTION void DEMO_run(void)
 {
+    Device_initGPIO();
+    GPIO_setPinConfig(DEVICE_GPIO_CFG_LED1);
+    GPIO_writePin(DEVICE_GPIO_PIN_LED1, 1U);
+    GPIO_setPadConfig(DEVICE_GPIO_PIN_LED1, GPIO_PIN_TYPE_STD);
+    GPIO_setDirectionMode(DEVICE_GPIO_PIN_LED1, GPIO_DIR_MODE_OUT);
+
     g_demo_counter = 0U;
     g_demo_sample_ptr = &g_demo_samples[0];
     s_demo_cookie = 0U;

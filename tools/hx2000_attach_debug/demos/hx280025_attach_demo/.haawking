@@ -1,5 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<?fileVersion 4.0.0?><haawking version="2.1.5">
+<?xml version="1.0" encoding="UTF-8" ?> 
+<?fileVersion 4.0.0?>
+<haawking version="2.0.0">
 	<device-macro>HXS320F280025C_EDD</device-macro>
 
 	<chip-model>HXS320F280025</chip-model>

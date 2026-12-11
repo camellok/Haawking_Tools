@@ -1,5 +1,6 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<?fileVersion 4.0.0?><haawking version="2.1.5">
+<?xml version="1.0" encoding="UTF-8" ?> 
+<?fileVersion 4.0.0?>
+<haawking version="2.0.0">
 	<device-macro>HXS320F2800137_EDE</device-macro>	
 		
 	<openocd-command-prefix>hxs320f2800137_ede</openocd-command-prefix>

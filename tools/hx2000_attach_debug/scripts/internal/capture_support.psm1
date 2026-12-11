@@ -3,7 +3,6 @@ $script:HxToolRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $script:HxProcessFactory = $null
 . (Join-Path $PSScriptRoot 'config_support.ps1')
 . (Join-Path $PSScriptRoot 'process_support.ps1')
-. (Join-Path $PSScriptRoot 'security_support.ps1')
 
 function Save-HxCapture($Context) {
     $Context.Manifest.Stage = $Context.Stage
@@ -39,15 +38,6 @@ function Read-HxRegister($Context, [string]$Name, [string[]]$Aliases, [object]$C
     else {
         $entry.GdbName = $Context.RegisterNames[$index]
         $entry.GdbNumber = $index
-        if ($Context.RegisterRefreshRequired) {
-            # GDB and OpenOCD both may cache the pre-authentication zero values.
-            $refresh = Invoke-HxMi $Context ('-interpreter-exec console "monitor reg ' + $entry.GdbName + ' force"')
-            if (-not $refresh.Success) {
-                $entry.Error = 'ForcedRegisterRefreshFailed'
-                Set-HxProgress $Context
-                return $entry
-            }
-        }
         $reply = Invoke-HxMi $Context ('-data-list-register-values x ' + $index)
         $value = Get-HxMiString $reply.Payload 'value'
         if ($reply.Success -and $value -match '^0[xX]([0-9a-fA-F]{1,8})$') {
@@ -149,7 +139,7 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.4.1-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.5.0-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
@@ -160,14 +150,13 @@ function Invoke-HxCapture {
             Environment=[ordered]@{ PowerShell=$PSVersionTable.PSVersion.ToString(); IdeRoot=$tools.IdeRoot; Tools=$tools; Versions=$null };
             NoProgressTimeoutSeconds=$NoProgressTimeoutSeconds; PlannedRamBytes=$configuration.TotalBytes; ReadRamBytes=0L;
             Connection=[ordered]@{ ReadinessMethod='PassiveLoopbackListeners'; GdbPort=$null; TclPort=$null; LastGdbListening=$false; LastTclListening=$false; ReadyObserved=$false };
-            Security=[ordered]@{ Method='SdkDcsmKeyRegisters'; BackendLogsSuppressed=$false; Zones=(New-Object 'System.Collections.Generic.List[object]') };
             RegistersFile='registers.json'; MemoryRegions=@($configuration.Profile.RamRegions); MemoryBlocks=(New-Object 'System.Collections.Generic.List[object]');
             MissingRanges=@(); ReadbackWarnings=@(); CleanupComplete=$false; StatusUpdates=0; SnapshotAtomic=$false }
         $context = [pscustomobject]@{ Output=$outputPath; Configuration=$configuration; Clock=[Diagnostics.Stopwatch]::StartNew();
             TimeoutSeconds=$NoProgressTimeoutSeconds; LastProgress=0L; LastUi=-1000L; LastTextUi=0L; UiUpdates=0;
             Stage='Preflight'; ReadBytes=0L; TotalBytes=$configuration.TotalBytes; Backends=(New-Object 'System.Collections.Generic.List[object]');
             Manifest=$manifest; Registers=$registers; RegisterNames=@(); Gdb=$null; OpenOcd=$null; Connected=$false;
-            HaltConfirmed=$false; NextToken=0; GdbPort=0; TclPort=0; SuppressBackendLogs=$false; RegisterRefreshRequired=$false }
+            HaltConfirmed=$false; NextToken=0; GdbPort=0; TclPort=0 }
         Save-HxCapture $context
         # Verify same-directory atomic replacement rights before touching a target.
         Save-HxCapture $context
@@ -217,12 +206,11 @@ function Invoke-HxCapture {
         if ($context.OpenOcd.Process.HasExited) { throw ('OpenOCD exited during startup: ' + $context.OpenOcd.Process.ExitCode) }
         Write-Host ('Debug server listening on loopback: GDB {0}, Tcl {1}.' -f $context.GdbPort, $context.TclPort)
         Set-HxProgress $context
-        Set-HxStage $context 'Halt before authentication'
+        Set-HxStage $context 'Halt target'
         Test-HxHalt $context
         $manifest.Target.HaltBeforeExit = $true
         Save-HxCapture $context
-        Invoke-HxSecurity $context
-        Set-HxStage $context 'Connect GDB after authentication'
+        Set-HxStage $context 'Connect GDB'
         $context.Gdb = Start-HxManagedProcess $context 'Gdb' $tools.Gdb @('-nx','-q','--interpreter=mi2')
         foreach ($command in @('-gdb-set pagination off','-gdb-set confirm off','-gdb-set auto-load off',
             '-gdb-set remotetimeout 10','-gdb-set architecture riscv:rv32')) { $null = Assert-HxMi $context $command }
@@ -231,7 +219,6 @@ function Invoke-HxCapture {
         Test-HxHalt $context
         $manifest.Target.HaltBeforeExit = $true
         Save-HxCapture $context
-        if ($context.RegisterRefreshRequired) { $null = Assert-HxMi $context '-interpreter-exec console "maintenance flush register-cache"' }
         Set-HxStage $context 'Read registers'
         $names = Assert-HxMi $context '-data-list-register-names'
         $context.RegisterNames = Get-HxRegisterNames $names.Payload
@@ -256,7 +243,6 @@ function Invoke-HxCapture {
     }
     catch { $fatal = $_.Exception.Message }
     finally {
-        if ($null -ne $configuration -and $null -ne $configuration.Passwords) { $configuration.Passwords.Clear() }
         if ($null -ne $context) {
             try { Set-HxStage $context 'Close owned backends' } catch { $clean = $false }
             try { $clean = Stop-HxBackends $context } catch { $clean = $false; if (-not $fatal) { $fatal = $_.Exception.Message } }

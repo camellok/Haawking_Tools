@@ -2,7 +2,7 @@
 
 用于客户样机长时间运行/试产停滞后的状态采集与离线分析。目标是不复位、不烧录、不修改客户程序，使用厂商工具链读取寄存器与可访问 SRAM；匹配 ELF 在事后用于函数、调用栈及全局/静态变量解析。
 
-**当前为待板上验收的开发候选。采集、离线分析与两型号共用应用演示已实现；构建和合成数据闭环验证通过，尚未连接硬件验收。**
+**当前为待板上验收的开发候选。采集、离线分析与两型号共用应用演示已实现；构建和合成数据闭环验证通过，未加密目标的完整板上验收待完成。**
 
 | 目录 | 职责 |
 | --- | --- |
@@ -15,6 +15,8 @@
 [现场速查](docs/quick_start.md) · [采集](docs/capture.md) · [离线分析](docs/analyze.md) · [配置](configs/README.md) · [演示](demos/README.md) · [兼容性](docs/compatibility.md) · [板上验证](docs/hardware_validation.md)
 
 使用 Windows PowerShell 5.1 或 Windows PowerShell 7 调用用户 IDE 自带厂商工具，不依赖 GDB Python，也不需要额外 Python/Node 运行环境。已通过的组合和待验证事项见兼容性说明。
+
+本工具适用于未加密芯片。使用前确认目标芯片未加密。
 
 运行环境以 HAAWKING_IDE_ROOT 指向用户 IDE，采集不要求 ELF，不要求客户程序定义任何专用变量或 Trap Handler。演示不是工具运行依赖。步骤、输出和限制见 [采集说明](docs/capture.md)。
 

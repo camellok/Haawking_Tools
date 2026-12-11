@@ -8,7 +8,7 @@
 
 /* Select before building; never change the mode through the capture tool. */
 #ifndef DEMO_MODE
-#define DEMO_MODE                 DEMO_MODE_STALL
+#define DEMO_MODE                 DEMO_MODE_RUNNING
 #endif
 
 #if (DEMO_MODE != DEMO_MODE_RUNNING) && (DEMO_MODE != DEMO_MODE_STALL)
@@ -16,6 +16,8 @@
 #endif
 
 #define DEMO_STALL_ITERATION      65536U
+#define DEMO_CYCLE_DELAY_US       1000U
+#define DEMO_LED_TOGGLE_ITERATIONS 250U
 #define DEMO_PHASE_RUNNING        1U
 #define DEMO_PHASE_STALLED        2U
 #define DEMO_STALL_MARKER         0x5354414CU
