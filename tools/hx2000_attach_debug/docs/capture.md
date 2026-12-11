@@ -4,7 +4,7 @@
 
 本工具仅适用于未加密芯片。研发已确认加密芯片无法通过当前方式进行现场调试采集。使用前由操作者确认芯片未加密。
 
-当前未加密目标的完整采集流程仍待板上验收。两个模板均未板上认证：USB 接入、连接初始化、退出保持 Halt 尚需演示板验收，再用于客户现场。
+未加密 HX280025C EDD / JTAG / HAAWKING LINK 110V1-ISO / IDE 2.3.17 已通过采集、离线分析和退出保持 Halt 功能验证。电气层面的 USB/复位观测、HX2800137 与 cJTAG 待测，具体证据见 [板上验证](hardware_validation.md)。模板级认证标志仍为 false。
 
 ## 环境与预检查
 
@@ -48,6 +48,10 @@ $LASTEXITCODE
 ## 采集格式
 
 采集端 0.5.0-dev 使用连接、暂停、GDB 读取和退出清理流程。用户 cfg 仅接受型号模板、传输方式、速度和适配器序列号。
+
+0.5.1-dev 的 HX280025/JTAG 初始化延后目标 examine，跳过厂商链扫描入口。使用标准 DAP_SWJ_Sequence 同步 TAP，验证 IDCODE、DTM 版本、地址宽度和状态后，激活 DM 并发送标准 haltreq。只有读到停机确认后才读取初始 PC/SP/RA、DCSR 和关键 CSR，随后执行目标 examine 并连接 GDB。Connection.InitializationMode 为 DirectDmiJtag，InitialContext 保存这些原始读数；原始 PC/SP/RA 与 GDB 读数不同会增加 ReadbackWarnings。同步 TAP 使用 TMS 时钟，CPU 控制仅写 dmactive 和 haltreq。
+
+该顺序已在未加密 HX280025C EDD 的正常运行和软件停滞现场取得有效 PC/SP、CSR 和全部声明 SRAM，初始 DMI 与后续 GDB 的共同寄存器读数一致。HX2800137 和 cJTAG 当前沿用 VendorInit 路径，尚待各自硬件验收。
 
 configuration/selected_input.cfg 由校验后的连接参数重建，省略原始注释。Configuration.InputFingerprintScope=SanitizedConfiguration 沿用已有格式，InputSha256 对该重建文件计算。旧采集包保持按各自格式解析。
 

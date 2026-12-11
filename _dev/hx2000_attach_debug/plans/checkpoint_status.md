@@ -5,6 +5,13 @@
 
 ## 当前检查点
 
+2026-12-11 阶段整理：HX280025 正常运行、软件停滞、无 ELF/带 ELF 分析、退出保持 Halt 功能验证通过。hx280025_led_stalled_hold_001 在前次退出约 9 分 20 秒后采集，新 haltreq 前 DMCONTROL=1、DMSTATUS=0x382，40 项寄存器和 44 块/45056 字节全部相同，缺项/警告为空且清理成功。比较证据见 artifacts/20261211_direct_capture/exit_hold_comparison.json。模板级认证标志保留 false，原始采集和报告未修改。用户暂无未加密 HX2800137，硬件测试延期；cJTAG 和电源/复位仪器观测亦待测。正式结果已同步 docs/hardware_validation.md、compatibility.md、capture.md 和工具 README。下文保留此前推进记录，其中“下一步”及“待测”以本条和正式结果为准。
+
+2026-12-11 停滞验证接续：用户澄清stalled_001是在LED自然停止前采集，因此counter8951/phase1与SysCtl_delay栈是预期运行中状态；不能归因延时不准。用户确认约66秒准确，时钟/延时配置保持既定值。等待LED自然停止后用户运行stalled_002：45056字节/44块SHA通过，无寄存器/内存缺项或读回警告，8项原始DMI/GDB读数一致，PC602012=demoStallLeaf+34、SPee0、RA601fea；离线按当前ELF符号定位原始数据，mode1/phase2/counter10000/marker5354414C/cookie5A5AA5A5，符合停滞预期。Halt/清理成功，Partial仅因ExitHold未认证。用户已运行analysis_hx280025_led_stalled_002，五层栈demoStallLeaf→demoStallEntry→demoProcessCycle→DEMO_run→main与预期完全一致，四个对象均Decoded，样本和cookie符合停滞预期。下一步保持供电/USB、不重新上电，重复capture到hx280025_led_stalled_hold_001，核对新haltreq之前的DmStatusAfterActivation及PC/SP/RA和RAM是否保持。
+2026-12-11 正常模式分析验证：用户对003运行无ELF analyze，45056字节全校验、原始栈可读；两项提示均来自源Partial/ExitHold未认证。用户确认Capture退出后LED停止。有ELF分析恢复4帧，status(mode0/phase1/iteration4002/marker0)、counter4002及samples XOR一致，第三项提示为ELF身份未人工确认。顶层PC10034对应原厂SysCtl_delay(10020,size26)，ELF为有界全局STT_NOTYPE代码符号，旧解析器过滤导致空函数名。已支持此类可执行段符号并标注ExecutableSymbol/code symbol，未知地址显示<unknown>。真实003离线重放得到SysCtl_delay+20→demoProcessCycle+228→DEMO_run+204→main+14；PS5.1/7各25分析回归通过。未改原采集/用户原报告；修正后报告在artifacts/20261211_analyze_symbols/real_capture_replay。下一步验证软件停滞模式，等待用户切换DEMO_MODE=STALL、重新构建烧录并确认LED自行停止后再采集。
+2026-12-11 未加密 HX280025 实板 Capture：001 因仿真器未接板，JTAG all ones，读取0字节；用户接好后002完成45056字节、清理成功，但PC/SP/全部GPR=0、mstatus1800其余CSR0，仅20字节SRAM非零。用户确认采集前LED闪、采集后停。不能判定有效现场读取通过。
+
+已将HX280025/JTAG的Capture初始化改为0.5.1-dev DirectDmiJtag：延后examine、跳过厂商链扫描、直接标准TAP同步、验证IDCODE/DTM、dmactive与haltreq、停机确认后记录原始上下文，再examine并连接GDB。其他型号/传输保持各自既有路径。新增Connection.InitialContext和上下文变化警告；没有密码/OTP操作。PS5.1/7各22模拟回归通过，原生OpenOCD仅noinit的DMI模拟Tcl通过，当前源码DTM版本0拒绝单测通过。用户已运行hx280025_led_running_003：45056字节/44块长度SHA全部通过，834非零字节，PC10034/SPF2C/RA601FC6；原始DMI与GDB的8项共同寄存器全部一致，40项寄存器无缺失、ReadbackWarnings为空、最终Halt及清理成功。Partial仅因ExitHold未板上认证。下一步由用户先做无ELF analyze，再确认匹配ELF解析函数/栈/变量。
 2026-12-11 LED 演示更新：两个工程继续共用 common/app/demo_app.c/.h。通过 device.h 的 LED1 宏配置 GPIO，当前 HX280025 GPIO31、HX2800137 GPIO24。默认改为 RUNNING，前台每循环约延时 1 ms、每 250 次翻转 LED；STALL 可选，第 65536 次循环进入原五层停滞调用链，LED停止翻转。已更新 demos/README。
 
 使用已登记 haawking-2.3.17 / Debug 离线构建两个型号两种模式共四份产物，全通过。共用构建入口暂不支持 linkedResources，因此仅在 _dev/artifacts/20261211_led_demo/staging 的隔离副本展开 demo_app，并重映射 main 的相对头文件路径后调用原入口。每份 HX2800137 有87条、HX280025有123条未使用链接参数警告，各另有8条IDE manifest诊断。STALL符号链存在，四份HEX均无OTP数据。verification.json记录产物路径。尚未烧录或验证实际LED接线。
@@ -17,9 +24,9 @@
 ## 四步状态
 
 1. 可行性验证与基础整理：完成（离线，不含硬件验收）。
-2. 采集端：完成（隔离后端/真实 GDB 离线验证，未板上验收）。
+2. 采集端：完成，HX280025 指定 JTAG 组合已通过板上功能验证。
 3. 离线分析端：完成（PS5.1/7 真实 GDB + 合成快照、异常后端回归）。
-4. 共用应用演示、集成验证与发布整理：软件完成；两芯片两模式原厂 CDT 构建、PS5.1/7 合成数据闭环、完整/精简候选通过。真实板上验收 UNKNOWN。
+4. 共用应用演示、集成验证与发布整理：软件完成；两芯片两模式原厂 CDT 构建、PS5.1/7 合成数据闭环、完整/精简候选通过。HX280025 指定 JTAG 组合功能通过，其他组合及电气保持验收待测。
 
 后续根据未加密板卡的实测结果继续验收采集流程。IDE 调试配置已按原厂模板恢复。
 

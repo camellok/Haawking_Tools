@@ -1,19 +1,19 @@
 # 当前验证范围
 
-状态日期：2026-10-27。当前为本地开发候选，没有板上认证组合，未发布 GitHub Release。
+状态日期：2026-12-11。当前为开发候选，未加密 HX280025C EDD 的指定 JTAG 组合已通过功能验证，模板级完整认证尚未完成，未发布 GitHub Release。实测证据见 [板上验证](hardware_validation.md)。
 
 2026-11-05 补充：采集端 0.2.1-dev 修复厂商 V2.5.32 不输出标准端口就绪日志而导致的启动等待问题，改为被动检查本机回环监听端口。已做真实 noinit 主机服务和隔离采集回归，未据此提升板上认证；10 月 27 日生成的本地 ZIP 不包含此次修复，测试应使用当前仓库脚本。
 
 | 项目 | 已完成 | 尚未确认 |
 | --- | --- | --- |
-| Windows PowerShell 5.1 / PowerShell 7 | 本机 5.1.19041.6456 / 7.6.5 回归 | 企业受管客户环境、其他系统版本 |
-| IDE 后端 | IDE 2.3.17 自带 OpenOCD V2.5.32 配置解析；GDB 12.1 真实离线解析 | 其他 IDE/后端版本及实际调试行为 |
-| HX2800137 EDE / HX280025C EDD | 原厂 Debug 构建，两模式；32 KiB / 44 KiB 合成 SRAM 的采集→分析闭环 | 全部声明 SRAM 和 CSR 的实际可读性 |
-| JTAG / cJTAG | 两模板配置解析 | 两芯片与具体 Probe、速率、transport 的板上组合 |
-| 调用栈与对象 | 真实 demo ELF + 合成数据：停滞 5 层、正常状态 3 层；5 个对象 | 所有优化/异常现场和复杂类型 |
-| 现场保持 | 脚本无 reset/erase/program/resume；退出有界 | USB 接入、初始化和后端退出是否实际保持现场/Halt |
+| Windows PowerShell 5.1 / PowerShell 7 | 本机 5.1.19041.6456 / 7.6.9 回归 | 企业受管客户环境、其他系统版本 |
+| IDE 后端 | IDE 2.3.17 / OpenOCD V2.5.32 / GDB 12.1 实采与离线分析 | 其他 IDE/后端版本 |
+| HX2800137 EDE / HX280025C EDD | 两型号两模式原厂 Debug 构建与合成闭环；HX280025 实读全部 44 KiB 声明 SRAM、PC/GPR 和 7 CSR | HX2800137 实际可读性 |
+| JTAG / cJTAG | 两模板配置解析；HX280025 JTAG 1000 kHz 实测通过 | HX2800137、cJTAG、其他 Probe 与速率 |
+| 调用栈与对象 | 真实 ELF + 合成快照；HX280025 实采正常 4 层、停滞 5 层及全局/静态对象解析 | 所有优化/异常现场和复杂类型 |
+| 现场保持 | 脚本无 reset/erase/program/resume；退出有界；HX280025 退出约 9 分 20 秒后仍 Halt 且寄存器/SRAM 相同 | USB/初始化电气现场保持、其他组合退出保持 |
 
-配置内 ExitHaltVerified 均为 false，VerificationStatus 保留未板上认证状态；数据读全也返回 Partial。模拟服务使用本机回环端口，不能替代 Probe 验证。此前现场出现的 HAAWKING LINK 110V1-ISO 也尚未通过本版真实验证。
+配置内 ExitHaltVerified 均为 false，VerificationStatus 保留模板级未认证状态，数据读全也返回 Partial。模拟服务使用本机回环端口，不能替代 Probe 验证。HAAWKING LINK 110V1-ISO 已用于本轮 HX280025/JTAG 实测；该结果不覆盖 HX2800137 或 cJTAG。模板同时涵盖未测传输方式，当前保留认证标志。
 
 不扫描外设/未知地址。SRAM 来自用户原厂链接布局，不代表芯片资料和全部物理存储的最终确认。不同芯片修订、Probe、电源接线和 IDE 版本分别记录验证结果，不把某个组合推广至所有客户。
 

@@ -45,9 +45,16 @@ function Read-HxElf([string]$Path) {
             $info=$bytes[[int]$p+12];$kind=$info -band 15
             if($kind -eq 4){$sourceFile=$name;continue}
             $index=[BitConverter]::ToUInt16($bytes,[int]$p+14)
-            if($kind -notin @(1,2) -or $index -eq 0 -or $index -ge $sections.Count){continue}
+            if($kind -notin @(0,1,2) -or $index -eq 0 -or $index -ge $sections.Count){continue}
             $value=[long][BitConverter]::ToUInt32($bytes,[int]$p+4);$size=[long][BitConverter]::ToUInt32($bytes,[int]$p+8)
             if($value+$size -gt 0x100000000L){throw 'Invalid ELF symbol extent.'}
+            if($kind -eq 0) {
+                # Vendor assembly can provide a sized global code label without STT_FUNC.
+                $codeSection=$sections[[int]$index]
+                if($name -eq '' -or $size -eq 0 -or ($info -shr 4) -notin @(1,2) -or
+                    ($codeSection.Flags -band 4) -eq 0 -or $value -lt $codeSection.Address -or
+                    $value+$size -gt $codeSection.Address+$codeSection.Size){continue}
+            }
             $symbols.Add([pscustomobject]@{Name=$name;Address=$value;Size=$size;Kind=$kind;Binding=($info -shr 4);File=$(if(($info -shr 4) -eq 0){$sourceFile}else{''})})
         }
     }
@@ -56,8 +63,11 @@ function Read-HxElf([string]$Path) {
 
 function Get-HxFunction($Elf, [long]$Address) {
     $matches=@($Elf.Symbols | Where-Object { $_.Kind -eq 2 -and $_.Size -gt 0 -and $Address -ge $_.Address -and $Address -lt ($_.Address+$_.Size) } | Sort-Object { $_.Size })
+    if($matches.Count -eq 0) {
+        $matches=@($Elf.Symbols | Where-Object { $_.Kind -eq 0 -and $Address -ge $_.Address -and $Address -lt ($_.Address+$_.Size) } | Sort-Object { $_.Size })
+    }
     if($matches.Count -eq 0){return [ordered]@{Address=('0x{0:X8}' -f $Address);Function=$null;Offset=$null;Status='NoFunctionSymbol'}}
-    return [ordered]@{Address=('0x{0:X8}' -f $Address);Function=$matches[0].Name;Offset=($Address-$matches[0].Address);Status='Symbolized'}
+    return [ordered]@{Address=('0x{0:X8}' -f $Address);Function=$matches[0].Name;Offset=($Address-$matches[0].Address);Status=$(if($matches[0].Kind -eq 0){'ExecutableSymbol'}else{'Symbolized'})}
 }
 
 function ConvertTo-HxMiQuoted([string]$Text) { return '"'+$Text.Replace('\','\\').Replace('"','\"').Replace("`r",'\r').Replace("`n",'\n')+'"' }

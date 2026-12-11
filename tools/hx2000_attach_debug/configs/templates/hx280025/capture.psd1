@@ -16,6 +16,7 @@
     ExitHaltVerified = $false
     PcRegister = 'pc'
     GprCount = 32
+    JtagAttach = @{ ExpectedIdCode = 0x35c03; DmiAddressBits = 7 }
     # Chip-wide candidates from the supplied vendor linker MEMORY layout.
     # End is exclusive, addresses/lengths are bytes. Not a customer stack limit.
     RamRegions = @(

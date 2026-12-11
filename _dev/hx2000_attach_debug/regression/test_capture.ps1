@@ -38,6 +38,7 @@ $state = @{ Scenario='complete'; Calls=(New-Object 'System.Collections.Generic.L
 $factory = {
     param($Kind, $FileName, $Arguments)
     $state.Calls.Add($Kind)
+    if ($Kind -eq 'OpenOcd') { $state.OpenOcdArguments = $Arguments }
     $gdbPort = 0; $tclPort = 0
     foreach ($arg in $Arguments) {
         if ($arg -match '^gdb_port ([0-9]+)$') { $gdbPort = [int]$Matches[1] }
@@ -53,7 +54,7 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp','initial_context_mismatch','wrong_id','wrong_dtm') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','initial_context_mismatch','wrong_id','wrong_dtm','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
@@ -90,7 +91,7 @@ try {
             }
         }
         $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-        $expectCode = switch ($scenario) { 'vendor_csr_names' {0} 'zero_readback' {1} 'zero_pc_sp' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        $expectCode = switch ($scenario) { 'vendor_csr_names' {0} 'zero_readback' {1} 'zero_pc_sp' {1} 'initial_context_mismatch' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
         if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
         if ($scenario -in @('no_ready_log','complete','flood','hx2800137','user_config')) {
             $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
@@ -119,6 +120,16 @@ try {
             if($missingBytes -ne ($manifest.PlannedRamBytes - $result.ReadRamBytes)) { throw 'Missing range accounting is inconsistent.' }
         }
         if ($scenario -eq 'not_halted' -and $manifest.MemoryBlocks.Count -ne 0) { throw 'Memory read without confirmed halt.' }
+        if ($scenario -in @('wrong_id','wrong_dtm')) {
+            $trace = @(Get-Content (Join-Path $out 'startup_trace.txt'))
+            if ($state.Calls.Contains('Gdb') -or @($trace | Where-Object {$_ -match '^hx_attach_scan 2'}).Count -gt 0 -or $result.ReadRamBytes -ne 0) { throw 'DMI write or GDB access before target identity validation.' }
+        }
+        if ($scenario -in @('complete','vendor_csr_names','initial_context_mismatch')) {
+            if ($manifest.Connection.InitializationMode -ne 'DirectDmiJtag' -or $manifest.Connection.InitialContext.pc -ne '0x00600058') { throw 'Initial direct DMI context missing.' }
+            if ($state.OpenOcdArguments -notcontains 'riscv.cpu configure -defer-examine' -or $state.OpenOcdArguments -notcontains 'proc jtag_init {} {}') { throw 'Vendor chain scan was not bypassed.' }
+        }
+        if ($scenario -in @('hx2800137','user_config') -and $manifest.Connection.InitializationMode -ne 'VendorInit') { throw 'Other target startup behavior changed.' }
+        if ($scenario -eq 'initial_context_mismatch' -and $manifest.ReadbackWarnings.Count -ne 1) { throw 'Initial CPU context change was not flagged.' }
         if ($scenario -eq 'vendor_csr_names') {
             $regs=Get-Content (Join-Path $out 'registers.json') -Raw|ConvertFrom-Json
             if ($manifest.MissingRegisterCount -ne 0 -or $regs.Csrs[3].GdbName -ne 'hx_mepc') { throw 'Vendor CSR alias lookup failed.' }

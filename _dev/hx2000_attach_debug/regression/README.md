@@ -22,3 +22,5 @@ test_analyze_failures.ps1 + fake_analyze_backend.ps1 只用于分析端异常路
 2026-11-05：test_capture.ps1 增加无就绪日志/虚假就绪日志用例；假服务器真实绑定两个回环监听端口。短超时调整为 5 秒以避开冷启动 PowerShell 版本查询的时序噪声，产品默认仍为 120 秒。test_native_listener.ps1 以真实 OpenOCD 的 noinit、无 adapter/target 配置启动纯主机 Tcl 服务，验证无标准成功日志时端口仍可工作，并走正常清理路径；它不会初始化 Probe 或访问芯片。结果放 artifacts/20261105_startup_fix。
 
 2026-12-11：正式采集限定未加密目标。认证专项诊断脚本和输入测试已移除；test_capture.ps1 与 fake_capture_backend.ps1 保留连接、寄存器/SRAM、超时和清理回归。
+
+2026-12-11：HX280025/JTAG 增加 DirectDmiJtag 初始化回归，检查初始上下文记录、GDB 前后读数差异，以及错误 IDCODE/DTM 时停止写入和 GDB 连接。开发输出中的 native_dmi_test.tcl 使用显式 noinit 并替换扫描命令，验证实际 Tcl helper 的位编码与异常处理，全程无适配器和目标配置。

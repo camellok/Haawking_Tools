@@ -212,9 +212,17 @@ function Invoke-HxAnalyze {
     }
     if($null -eq $report){return [pscustomobject]@{Status='Failed';ExitCode=2;Output=$null;Error=$fatal}}
     Write-Host ('Verified RAM: {0}/{1} bytes; call frames: {2}; issues: {3}.' -f $report.VerifiedRamBytes,$report.PlannedRamBytes,$report.Stack.Frames.Count,$report.Issues.Count)
-    foreach($frame in $report.Stack.Frames){Write-Host ('#{0} {1}: {2} + {3}' -f $frame.Level,$frame.Address,$frame.Function,$frame.Offset)}
+    foreach($frame in $report.Stack.Frames){Write-Host ('#{0} {1}' -f $frame.Level,(Format-HxAddress $frame))}
     foreach($item in $report.Variables){Write-Host ('{0}: {1} {2}' -f $item.Name,$item.Status,$item.Value)}
     return [pscustomobject]@{Status=$report.Status;ExitCode=$report.ExitCode;Output=$outputPath;Error=$fatal}
+}
+
+function Format-HxAddress($Entry) {
+    if([string]::IsNullOrEmpty($Entry.Function)) { return $Entry.Address + ': <unknown>' }
+    $label = $Entry.Address + ': ' + $Entry.Function
+    if($null -ne $Entry.Offset) { $label += ' + ' + $Entry.Offset }
+    if($Entry.Status -eq 'ExecutableSymbol') { $label += ' [code symbol]' }
+    return $label
 }
 
 function Write-HxAnalysisText($Report,[string]$Path) {
@@ -226,9 +234,9 @@ function Write-HxAnalysisText($Report,[string]$Path) {
     $lines.Add('CSR interpretation (saved values, not a diagnosis):')
     foreach($csr in $Report.Csrs){$lines.Add($csr.Name+': '+($csr.Fields|ConvertTo-Json -Compress))}
     if($null -ne $Report.Elf){$lines.Add('ELF identity: '+$Report.Elf.MatchStatus+'; '+$Report.Elf.Compatibility)}
-    $lines.Add('Addresses:');foreach($entry in $Report.Addresses){$lines.Add(('{0} {1}: {2} + {3}' -f $entry.Register,$entry.Address,$entry.Function,$entry.Offset))}
+    $lines.Add('Addresses:');foreach($entry in $Report.Addresses){$lines.Add(('{0} {1}' -f $entry.Register,(Format-HxAddress $entry)))}
     $lines.Add('Call stack: '+$Report.Stack.Status)
-    foreach($frame in $Report.Stack.Frames){$lines.Add(('#{0} {1}: {2} + {3} [{4}]' -f $frame.Level,$frame.Address,$frame.Function,$frame.Offset,$frame.Method))}
+    foreach($frame in $Report.Stack.Frames){$lines.Add(('#{0} {1} [{2}]' -f $frame.Level,(Format-HxAddress $frame),$frame.Method))}
     $lines.Add('Unwind stop: '+$Report.Stack.StopReason)
     $lines.Add('Raw stack (not frames): '+$Report.RawStack.Reason)
     foreach($word in $Report.RawStack.Words){$lines.Add(('{0}: {1} [{2}]' -f $word.Address,$word.Value,$word.Status))}

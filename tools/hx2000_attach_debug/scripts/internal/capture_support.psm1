@@ -3,6 +3,7 @@ $script:HxToolRoot = Split-Path (Split-Path $PSScriptRoot -Parent) -Parent
 $script:HxProcessFactory = $null
 . (Join-Path $PSScriptRoot 'config_support.ps1')
 . (Join-Path $PSScriptRoot 'process_support.ps1')
+. (Join-Path $PSScriptRoot 'startup_support.ps1')
 
 function Save-HxCapture($Context) {
     $Context.Manifest.Stage = $Context.Stage
@@ -117,6 +118,7 @@ function Invoke-HxCapture {
         if ($ExecutionContext.SessionState.LanguageMode -ne 'FullLanguage') { throw 'This build requires FullLanguage PowerShell permitted by your IT policy.' }
         if ([Environment]::OSVersion.Platform -ne [PlatformID]::Win32NT) { throw 'This build supports Windows PowerShell 5.1 or PowerShell 7 on Windows.' }
         $configuration = Get-HxConfiguration $Config
+        $directJtag = $configuration.Profile.ContainsKey('JtagAttach') -and $configuration.Transport -eq 'jtag'
         $tools = Get-HxTools
         if ($PrepareOnly) {
             return [pscustomobject]@{ ExitCode=0; Status='Prepared'; Output=$null; Plan=[ordered]@{
@@ -139,7 +141,7 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.5.0-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.5.1-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
             Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
@@ -149,7 +151,8 @@ function Invoke-HxCapture {
                 SpeedKHz=$configuration.SpeedKHz; Serial=$configuration.Serial; Qualification=$configuration.Profile.VerificationStatus };
             Environment=[ordered]@{ PowerShell=$PSVersionTable.PSVersion.ToString(); IdeRoot=$tools.IdeRoot; Tools=$tools; Versions=$null };
             NoProgressTimeoutSeconds=$NoProgressTimeoutSeconds; PlannedRamBytes=$configuration.TotalBytes; ReadRamBytes=0L;
-            Connection=[ordered]@{ ReadinessMethod='PassiveLoopbackListeners'; GdbPort=$null; TclPort=$null; LastGdbListening=$false; LastTclListening=$false; ReadyObserved=$false };
+            Connection=[ordered]@{ ReadinessMethod='PassiveLoopbackListeners'; GdbPort=$null; TclPort=$null; LastGdbListening=$false; LastTclListening=$false; ReadyObserved=$false;
+                InitializationMode=$(if ($directJtag) {'DirectDmiJtag'} else {'VendorInit'}); InitialContext=$null; InitializationHelperSha256=$null };
             RegistersFile='registers.json'; MemoryRegions=@($configuration.Profile.RamRegions); MemoryBlocks=(New-Object 'System.Collections.Generic.List[object]');
             MissingRanges=@(); ReadbackWarnings=@(); CleanupComplete=$false; StatusUpdates=0; SnapshotAtomic=$false }
         $context = [pscustomobject]@{ Output=$outputPath; Configuration=$configuration; Clock=[Diagnostics.Stopwatch]::StartNew();
@@ -181,10 +184,14 @@ function Invoke-HxCapture {
         Set-HxStage $context 'Start debug server'
         if (-not $configuration.Profile.ExitHaltVerified) { Write-Warning 'Template has no board certification yet. Exit hold will remain unverified and the result cannot be Complete.' }
         # Keep native logs on stdout/stderr; vendor 2.5.32 omits the usual listener-ready message.
-        $ocdArgs = @('-c','debug_level 2',
+        $ocdArgs = @('-c','noinit','-c','debug_level 2',
             '-c', ('set ATTACH_TRANSPORT ' + $configuration.Transport), '-c', ('set ATTACH_SPEED_KHZ ' + $configuration.SpeedKHz))
         if ($configuration.Serial -ne '') { $ocdArgs += @('-c', ('set ATTACH_ADAPTER_SERIAL ' + $configuration.Serial)) }
-        $ocdArgs += @('-f', $configuration.ConfigPath.Replace('\','/'), '-c', ('gdb_port ' + $context.GdbPort),
+        $ocdArgs += @('-f', $configuration.ConfigPath.Replace('\','/'))
+        if ($directJtag) {
+            $ocdArgs += @('-c','riscv.cpu configure -defer-examine', '-c','proc jtag_init {} {}', '-c','jtag init')
+        }
+        $ocdArgs += @('-c', ('gdb_port ' + $context.GdbPort),
             '-c', ('tcl_port ' + $context.TclPort), '-c', 'init')
         $context.OpenOcd = Start-HxManagedProcess $context 'OpenOcd' $tools.OpenOcd $ocdArgs
         $lastListenerCheck = -1000L
@@ -206,6 +213,7 @@ function Invoke-HxCapture {
         if ($context.OpenOcd.Process.HasExited) { throw ('OpenOCD exited during startup: ' + $context.OpenOcd.Process.ExitCode) }
         Write-Host ('Debug server listening on loopback: GDB {0}, Tcl {1}.' -f $context.GdbPort, $context.TclPort)
         Set-HxProgress $context
+        if ($directJtag) { Initialize-HxDirectJtag $context }
         Set-HxStage $context 'Halt target'
         Test-HxHalt $context
         $manifest.Target.HaltBeforeExit = $true
@@ -258,6 +266,17 @@ function Invoke-HxCapture {
                 @($registers.Gpr | Where-Object { $_.Status -ne 'Read' -or $_.Value -ne 0 }).Count -eq 0)) {
                 $manifest.ReadbackWarnings = @('PC and SP (or all GPRs) are zero. Transfer success does not establish valid application state; check debug access/security and boot state. Raw values are preserved.')
                 Write-Warning $manifest.ReadbackWarnings[0]
+            }
+            if ($directJtag -and $null -ne $manifest.Connection.InitialContext) {
+                foreach ($pair in @(@{Name='pc'; Entry=$registers.Pc}, @{Name='sp'; Entry=$registers.Gpr[2]}, @{Name='ra'; Entry=$registers.Gpr[1]})) {
+                    if ($manifest.Connection.InitialContext.Contains($pair.Name) -and $pair.Entry.Status -eq 'Read' -and
+                        $manifest.Connection.InitialContext[$pair.Name] -cne $pair.Entry.Hex) {
+                        $warning = 'CPU context differs between direct DMI halt and GDB readback; inspect Connection.InitialContext.'
+                        $manifest.ReadbackWarnings += $warning
+                        Write-Warning $warning
+                        break
+                    }
+                }
             }
             if ($fatal -or -not $clean -or -not $context.HaltConfirmed) { $manifest.Status='Failed'; $manifest.ExitCode=2 }
             elseif ($missingRegisters -gt 0 -or $context.ReadBytes -ne $context.TotalBytes -or -not $manifest.Target.ExitHoldVerified -or $manifest.ReadbackWarnings.Count -gt 0) { $manifest.Status='Partial'; $manifest.ExitCode=1 }
