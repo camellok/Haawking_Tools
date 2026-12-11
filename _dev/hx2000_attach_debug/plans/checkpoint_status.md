@@ -5,6 +5,18 @@
 
 ## 当前检查点
 
+2026-12-11 demo风格检查：用户要求仅删除未生效的5～12行属性，nop改原厂NOP，其他asm保留。两工程当前inspect无环境绑定，工程提示2.3.19，Debug参数-Odefault/-fno-inline-functions；未修改配置或绑定。使用已提取共享工具完成inspect，并按工程关键选项及sysroot分别用2.3.17/2.3.19 LLVM前端生成两型号IR，DEMO函数均保留noinline/optnone/disable-tail-calls=true，unknown-attributes设为error检查通过，因此保留原属性块（Clang分支生效，GCC分支为兼容）。两个循环nop改NOP;，两SDK均定义asm volatile("nop")。空asm与非法指令asm均未动，未触发全工程构建/硬件操作。诊断IR和attributes.json在artifacts/20261211_demo_style。
+
+2026-12-11 行内高亮细化：按用户截图反馈，普通栈帧仅#N编号青色，变量仅名称青色，地址/函数/成功变量值恢复默认色；未验证帧仅编号与后缀黄色。console_support支持NoNewline分段输出，保留NO_COLOR/重定向兼容。PS5.1/7各3项回放通过，6份控制台文本和行边界与调整前一致，解析/数据/状态无变化。证据在artifacts/20261211_inline_highlight，未连接硬件。
+
+2026-12-11 分析展示优化（工作区，未提交）：用户明确只增加提醒，不改善跨异常解析。分析0.3.2-dev新增展示Notices及七CSR控制台输出，支持无ELF，有ELF补mepc符号。对PC=非零mtvec基址提示可能异常边界，对ELF可执行范围外的帧及后续帧标UNVERIFIED，并说明GDB corrupt stack提示不等于已证实栈损坏。Frames/Issues/变量/退出码均保持原逻辑。新增console_support.ps1，Complete绿、Partial/警告黄、Failed/错误红，CSR标题/mepc青，普通行默认；NO_COLOR及重定向不主动着色，报告无ANSI。PS5.1/7各3项真实Trap离线回放/无ELF/缺CSR检查通过，原始帧与变量同原报告逐项一致，源采集未改。证据在artifacts/20261211_analysis_presentation；无硬件访问。
+
+2026-12-11 HX280025 TRAP 实测完成：用户构建烧录共享TRAP模式后执行hx280025_led_trap_001，Capture Complete/0，44块45056字节长度/SHA均通过，无寄存器缺项/读回警告，清理成功，8项初始DMI/GDB读数一致。PC/mtvec=600244，mcause2、mepc602012=demoTrapLeaf+32，mtval=A0090000。用户带ElfMatchConfirmed分析得到mode2/phase3/counter10000/marker54524150/cookie5A5AA5A5，全部符合预期。Analysis Partial/1唯一问题是普通GDB展开停止，第三帧5A5AA5A5实际为cookie，应视为不可信，不能断言真实栈损坏。未修改分析器行为，后续如优化应先讨论如何呈现异常边界和不可用调用帧。正式hardware_validation已补充结果，原始报告保留，证据在artifacts/20261211_trap_demo/hardware_capture_verification.json。首次分析报目录已存在属于输出保护，随后用户成功分析。
+
+2026-12-11 后续调整完成（工作区，未提交）：按用户认可保留 1 KiB 分块读取/文件格式，docs/capture.md 补齐区域/块边界、缺口与 SHA 说明。共享演示新增 TRAP=2，第 65536 次循环写 TRAP_PENDING/marker 后执行非法编码 0000，保留原厂启动和用户本地默认 STALL。两型号 IDE 2.3.17/Debug 离线构建与最终 ELF/HEX 检查通过，025 编译警告123、0137为87，各8条manifest诊断，HEX无OTP数据，证据在 artifacts/20261211_trap_demo。0137原厂入口先ebreak，可能覆盖首次非法指令CSR，不套用025的mcause=2预期，尚未上板。
+
+用户决定删除退出保持认证字段。采集0.5.2-dev移除模板ExitHaltVerified及新包/返回值ExitHoldVerified，不再输出未认证警告或据此强制Partial；保留本次HaltBeforeExit/CleanupComplete和缺项/读回异常检查。分析0.3.1-dev忽略旧退役字段，兼容无字段新包，历史源Partial及ELF未确认规则不变。未改历史采集包。PS5.1/7采集各22项、分析各28项通过，PS7两型号两模式合成快照闭环4项Capture/Analyze均Complete。初次沙箱运行因原子替换权限失败，提升后的原生离线测试通过；PS5.1初次并发健康用例8秒超时，测试健康窗口调整30秒后通过，产品120秒不变。集成测试同步修正假后端DMI初始寄存器取同一夹具，避免旧模拟数据与GDB不一致。证据在 artifacts/20261211_remove_exit_hold。本轮无硬件访问，IDE配置改动保持用户原样，未推送。
+
 2026-12-11 阶段整理：HX280025 正常运行、软件停滞、无 ELF/带 ELF 分析、退出保持 Halt 功能验证通过。hx280025_led_stalled_hold_001 在前次退出约 9 分 20 秒后采集，新 haltreq 前 DMCONTROL=1、DMSTATUS=0x382，40 项寄存器和 44 块/45056 字节全部相同，缺项/警告为空且清理成功。比较证据见 artifacts/20261211_direct_capture/exit_hold_comparison.json。模板级认证标志保留 false，原始采集和报告未修改。用户暂无未加密 HX2800137，硬件测试延期；cJTAG 和电源/复位仪器观测亦待测。正式结果已同步 docs/hardware_validation.md、compatibility.md、capture.md 和工具 README。下文保留此前推进记录，其中“下一步”及“待测”以本条和正式结果为准。
 
 2026-12-11 停滞验证接续：用户澄清stalled_001是在LED自然停止前采集，因此counter8951/phase1与SysCtl_delay栈是预期运行中状态；不能归因延时不准。用户确认约66秒准确，时钟/延时配置保持既定值。等待LED自然停止后用户运行stalled_002：45056字节/44块SHA通过，无寄存器/内存缺项或读回警告，8项原始DMI/GDB读数一致，PC602012=demoStallLeaf+34、SPee0、RA601fea；离线按当前ELF符号定位原始数据，mode1/phase2/counter10000/marker5354414C/cookie5A5AA5A5，符合停滞预期。Halt/清理成功，Partial仅因ExitHold未认证。用户已运行analysis_hx280025_led_stalled_002，五层栈demoStallLeaf→demoStallEntry→demoProcessCycle→DEMO_run→main与预期完全一致，四个对象均Decoded，样本和cookie符合停滞预期。下一步保持供电/USB、不重新上电，重复capture到hx280025_led_stalled_hold_001，核对新haltreq之前的DmStatusAfterActivation及PC/SP/RA和RAM是否保持。

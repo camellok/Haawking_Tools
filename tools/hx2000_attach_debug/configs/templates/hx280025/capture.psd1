@@ -13,7 +13,6 @@
     TargetName = 'riscv.cpu'
     SupportedOpenOcdVersions = @('2.5.32')
     SupportedGdbMajorVersions = @(12)
-    ExitHaltVerified = $false
     PcRegister = 'pc'
     GprCount = 32
     JtagAttach = @{ ExpectedIdCode = 0x35c03; DmiAddressBits = 7 }

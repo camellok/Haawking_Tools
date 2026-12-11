@@ -3,6 +3,7 @@ Set-StrictMode -Version 2
 . (Join-Path $PSScriptRoot 'process_support.ps1')
 . (Join-Path $PSScriptRoot 'snapshot_support.ps1')
 . (Join-Path $PSScriptRoot 'elf_support.ps1')
+. (Join-Path $PSScriptRoot 'console_support.ps1')
 $script:HxProcessFactory=$null
 
 function Get-HxCsrReport($Snapshot) {
@@ -133,12 +134,13 @@ function Invoke-HxAnalyze {
         if(Test-Path -LiteralPath $outputPath){throw 'Analysis output already exists; choose a new directory.'}
         $null=New-Item -ItemType Directory -Path $outputPath;$null=New-Item -ItemType Directory -Path (Join-Path $outputPath 'logs')
         $registerList=@($snapshot.RegisterOrder | ForEach-Object {$snapshot.Registers[$_]})
-        $report=[ordered]@{SchemaVersion=1;ToolVersion='0.3.0-dev';StartedUtc=[DateTime]::UtcNow.ToString('o');FinishedUtc=$null;Status='InProgress';ExitCode=$null;Error=$null;
+        $report=[ordered]@{SchemaVersion=1;ToolVersion='0.3.2-dev';StartedUtc=[DateTime]::UtcNow.ToString('o');FinishedUtc=$null;Status='InProgress';ExitCode=$null;Error=$null;
             Source=[ordered]@{Capture=$snapshot.Root;CaptureId=$snapshot.Manifest.CaptureId;ManifestSha256=$snapshot.ManifestSha256;RegistersSha256=(Get-HxSha256 (Join-Path $snapshot.Root 'registers.json'));Status=$snapshot.Manifest.Status;Chip=$snapshot.Manifest.Target.Chip;SnapshotAtomic=$snapshot.Manifest.SnapshotAtomic};
             HardwareAccess=$false;VerifiedRamBytes=$snapshot.Read;PlannedRamBytes=$snapshot.Planned;MissingRanges=$snapshot.Missing.ToArray();Registers=$registerList;
             Csrs=(Get-HxCsrReport $snapshot);CsrCaution='CSR meanings describe saved values, not a proven cause of the current stop. Vendor extensions may differ.';
             RawStack=(Get-HxStackData $snapshot);Elf=$null;Addresses=@();Stack=[ordered]@{Status='Unavailable';Method=$null;Frames=@();StopReason='No ELF supplied.'};
-            ReturnAddressCandidates=@();Variables=@();Issues=$snapshot.Issues;CleanupComplete=$true}
+            ReturnAddressCandidates=@();Variables=@();Notices=@();Issues=$snapshot.Issues;CleanupComplete=$true}
+        Add-HxAnalysisNotices $report $null
         Write-HxJson (Join-Path $outputPath 'report.json') $report
         Write-HxJson (Join-Path $outputPath 'report.json') $report
         Write-Host ('Verified snapshot: {0}/{1} RAM bytes; offline only.' -f $snapshot.Read,$snapshot.Planned)
@@ -191,6 +193,7 @@ function Invoke-HxAnalyze {
                 $trace=Invoke-HxMi $context '-interpreter-exec console "backtrace 33"';Set-HxProgress $context
                 $stop=if($trace.Console -match '(?m)Backtrace stopped: ([^\r\n]+)'){$Matches[1]}elseif($frames.Count -ge 33){'Frame limit reached (33).'}else{'GDB returned no further frames; this does not prove a complete call history.'}
                 $report.Stack=[ordered]@{Status='BestEffort';Method='GdbUnwind';Frames=$frames.ToArray();StopReason=$stop}
+                Add-HxAnalysisNotices $report $image
                 if($frames.Count -le 1){$report.Issues.Add('No caller frame was recovered. Unwind information/frame conditions may be insufficient.')}
                 if($stop -match 'Cannot access memory|corrupt|identical|limit reached'){$report.Issues.Add('Stack recovery stopped: '+$stop)}
             } else {$report.Stack.StopReason='Incomplete PC/GPR set; no invented register values were placed in the core.';$report.Issues.Add($report.Stack.StopReason)}
@@ -211,9 +214,7 @@ function Invoke-HxAnalyze {
         Write-Progress -Id 1 -Activity 'HX2000 offline analysis' -Completed
     }
     if($null -eq $report){return [pscustomobject]@{Status='Failed';ExitCode=2;Output=$null;Error=$fatal}}
-    Write-Host ('Verified RAM: {0}/{1} bytes; call frames: {2}; issues: {3}.' -f $report.VerifiedRamBytes,$report.PlannedRamBytes,$report.Stack.Frames.Count,$report.Issues.Count)
-    foreach($frame in $report.Stack.Frames){Write-Host ('#{0} {1}' -f $frame.Level,(Format-HxAddress $frame))}
-    foreach($item in $report.Variables){Write-Host ('{0}: {1} {2}' -f $item.Name,$item.Status,$item.Value)}
+    Write-HxAnalysisConsole $report
     return [pscustomobject]@{Status=$report.Status;ExitCode=$report.ExitCode;Output=$outputPath;Error=$fatal}
 }
 
@@ -223,6 +224,71 @@ function Format-HxAddress($Entry) {
     if($null -ne $Entry.Offset) { $label += ' + ' + $Entry.Offset }
     if($Entry.Status -eq 'ExecutableSymbol') { $label += ' [code symbol]' }
     return $label
+}
+
+function Add-HxAnalysisNotices($Report,$Image) {
+    # Presentation only: do not change GDB frames, registers, Issues or exit status.
+    $notices=New-Object 'System.Collections.Generic.List[object]'
+    $pc=@($Report.Registers | Where-Object {$_.Name -eq 'pc'})
+    $vector=@($Report.Csrs | Where-Object {$_.Name -eq 'mtvec'})
+    $epc=@($Report.Csrs | Where-Object {$_.Name -eq 'mepc'})
+    if($pc.Count -eq 1 -and $pc[0].Status -eq 'Read' -and $vector.Count -eq 1 -and $vector[0].Status -eq 'Read' -and
+        $epc.Count -eq 1 -and $epc[0].Status -eq 'Read' -and $null -ne $pc[0].Hex -and $null -ne $vector[0].Fields.Base -and
+        $pc[0].Hex -eq $vector[0].Fields.Base -and $pc[0].Hex -ne '0x00000000') {
+        $notices.Add([ordered]@{Code='PossibleTrapBoundary';Severity='Warning';FrameLevel=$null;Message='PC matches the mtvec base. This may be an exception entry; ordinary call-stack unwinding may not apply. mepc/mcause are saved values, not proof of the current cause.'})
+    }
+    if($null -ne $Image) {
+        foreach($frame in $Report.Stack.Frames) {
+            $address=[Convert]::ToInt64($frame.Address.Substring(2),16)
+            if(@($Image.Loads | Where-Object {($_.Flags -band 1) -ne 0 -and $address -ge $_.Start -and $address -lt $_.End}).Count -eq 0) {
+                $notices.Add([ordered]@{Code='FrameOutsideElf';Severity='Warning';FrameLevel=$frame.Level;Message=('Frame #{0} ({1}) is outside the supplied ELF executable ranges. This frame and subsequent unwind results are unverified; ROM or other code may be absent from the ELF.' -f $frame.Level,$frame.Address)})
+            }
+        }
+    }
+    if($Report.Stack.StopReason -match 'corrupt|inner to this frame|identical') {
+        $notices.Add([ordered]@{Code='UnwindLimit';Severity='Warning';FrameLevel=$null;Message='GDB could not reliably continue unwinding. Its stack-corruption hint does not establish that the target stack is damaged.'})
+    }
+    $Report.Notices=$notices.ToArray()
+}
+
+function Get-HxFrameDisplaySuffix($Report,$Frame) {
+    if(@($Report.Notices | Where-Object {$_.Code -eq 'FrameOutsideElf' -and $_.FrameLevel -le $Frame.Level}).Count -gt 0) {
+        return ' [UNVERIFIED: unwind may be unreliable]'
+    }
+    return ''
+}
+
+function Format-HxCsrLine($Report,$Csr) {
+    if($Csr.Status -ne 'Read' -or $null -eq $Csr.Hex) { return ('  {0,-8} <unavailable> [{1}]' -f $Csr.Name,$Csr.Status) }
+    $detail=switch($Csr.Name) {
+        'mstatus' { 'MIE={0} MPIE={1} MPP={2} FS={3}' -f $Csr.Fields.MIE,$Csr.Fields.MPIE,$Csr.Fields.MPP,$Csr.Fields.FS }
+        'mtvec' { 'Base={0} Mode={1}' -f $Csr.Fields.Base,$Csr.Fields.Mode }
+        'mcause' { '{0}: {1} (code {2})' -f $(if($Csr.Fields.Interrupt){'Interrupt'}else{'Exception'}),$Csr.Fields.StandardMeaning,$Csr.Fields.Code }
+        'mepc' { $symbol=@($Report.Addresses | Where-Object {$_.Register -eq 'mepc'}); if($symbol.Count -eq 1){(Format-HxAddress $symbol[0]).Substring($symbol[0].Address.Length+2)} }
+    }
+    return ('  {0,-8} {1}  {2}' -f $Csr.Name,$Csr.Hex,$detail).TrimEnd()
+}
+
+function Write-HxAnalysisConsole($Report) {
+    Write-HxConsoleLine ('Verified RAM: {0}/{1} bytes; call frames: {2}; issues: {3}.' -f $Report.VerifiedRamBytes,$Report.PlannedRamBytes,$Report.Stack.Frames.Count,$Report.Issues.Count)
+    Write-HxConsoleLine 'CSR (saved values; ELF not required)' 'Highlight'
+    foreach($csr in $Report.Csrs) {
+        $tone=if($csr.Status -ne 'Read'){'Warning'}elseif($csr.Name -eq 'mcause' -and $csr.Hex -ne '0x00000000'){'Warning'}elseif($csr.Name -in @('mepc','mcause')){'Highlight'}else{'Normal'}
+        Write-HxConsoleLine (Format-HxCsrLine $Report $csr) $tone
+    }
+    if($Report.Stack.Frames.Count -gt 0){Write-HxConsoleLine 'Call stack (GDB best effort)' 'Highlight'}
+    foreach($frame in $Report.Stack.Frames) {
+        $suffix=Get-HxFrameDisplaySuffix $Report $frame
+        Write-HxConsoleLine ('#{0} ' -f $frame.Level) $(if($suffix){'Warning'}else{'Highlight'}) -NoNewline
+        Write-HxConsoleLine (Format-HxAddress $frame) -NoNewline
+        Write-HxConsoleLine $suffix $(if($suffix){'Warning'}else{'Normal'})
+    }
+    foreach($notice in $Report.Notices){Write-HxConsoleLine ('[WARNING] '+$notice.Message) 'Warning'}
+    foreach($issue in $Report.Issues){Write-HxConsoleLine ('[WARNING] '+$issue) 'Warning'}
+    foreach($item in $Report.Variables){
+        Write-HxConsoleLine ($item.Name+': ') 'Highlight' -NoNewline
+        Write-HxConsoleLine ('{0} {1}' -f $item.Status,$item.Value) $(if($item.Status -eq 'Decoded'){'Normal'}else{'Warning'})
+    }
 }
 
 function Write-HxAnalysisText($Report,[string]$Path) {
@@ -236,8 +302,9 @@ function Write-HxAnalysisText($Report,[string]$Path) {
     if($null -ne $Report.Elf){$lines.Add('ELF identity: '+$Report.Elf.MatchStatus+'; '+$Report.Elf.Compatibility)}
     $lines.Add('Addresses:');foreach($entry in $Report.Addresses){$lines.Add(('{0} {1}' -f $entry.Register,(Format-HxAddress $entry)))}
     $lines.Add('Call stack: '+$Report.Stack.Status)
-    foreach($frame in $Report.Stack.Frames){$lines.Add(('#{0} {1} [{2}]' -f $frame.Level,(Format-HxAddress $frame),$frame.Method))}
+    foreach($frame in $Report.Stack.Frames){$lines.Add(('#{0} {1} [{2}]{3}' -f $frame.Level,(Format-HxAddress $frame),$frame.Method,(Get-HxFrameDisplaySuffix $Report $frame)))}
     $lines.Add('Unwind stop: '+$Report.Stack.StopReason)
+    foreach($notice in $Report.Notices){$lines.Add('[WARNING] '+$notice.Message)}
     $lines.Add('Raw stack (not frames): '+$Report.RawStack.Reason)
     foreach($word in $Report.RawStack.Words){$lines.Add(('{0}: {1} [{2}]' -f $word.Address,$word.Value,$word.Status))}
     $lines.Add('Return-address candidates (heuristics only):')

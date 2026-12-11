@@ -13,7 +13,7 @@
 | 调用栈与对象 | 真实 ELF + 合成快照；HX280025 实采正常 4 层、停滞 5 层及全局/静态对象解析 | 所有优化/异常现场和复杂类型 |
 | 现场保持 | 脚本无 reset/erase/program/resume；退出有界；HX280025 退出约 9 分 20 秒后仍 Halt 且寄存器/SRAM 相同 | USB/初始化电气现场保持、其他组合退出保持 |
 
-配置内 ExitHaltVerified 均为 false，VerificationStatus 保留模板级未认证状态，数据读全也返回 Partial。模拟服务使用本机回环端口，不能替代 Probe 验证。HAAWKING LINK 110V1-ISO 已用于本轮 HX280025/JTAG 实测；该结果不覆盖 HX2800137 或 cJTAG。模板同时涵盖未测传输方式，当前保留认证标志。
+0.5.2-dev 起移除 ExitHaltVerified/ExitHoldVerified 布尔字段，实板验证范围由文档记录，不再通过该标志控制 Complete/Partial。模板的 VerificationStatus 仅为维护说明，不执行组合认证判定，当前实测结论以本页和板上验证记录为准。模拟服务使用本机回环端口，不能替代 Probe 验证。HAAWKING LINK 110V1-ISO 已用于本轮 HX280025/JTAG 实测；该结果不覆盖 HX2800137 或 cJTAG。
 
 不扫描外设/未知地址。SRAM 来自用户原厂链接布局，不代表芯片资料和全部物理存储的最终确认。不同芯片修订、Probe、电源接线和 IDE 版本分别记录验证结果，不把某个组合推广至所有客户。
 

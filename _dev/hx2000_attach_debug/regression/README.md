@@ -24,3 +24,7 @@ test_analyze_failures.ps1 + fake_analyze_backend.ps1 只用于分析端异常路
 2026-12-11：正式采集限定未加密目标。认证专项诊断脚本和输入测试已移除；test_capture.ps1 与 fake_capture_backend.ps1 保留连接、寄存器/SRAM、超时和清理回归。
 
 2026-12-11：HX280025/JTAG 增加 DirectDmiJtag 初始化回归，检查初始上下文记录、GDB 前后读数差异，以及错误 IDCODE/DTM 时停止写入和 GDB 连接。开发输出中的 native_dmi_test.tcl 使用显式 noinit 并替换扫描命令，验证实际 Tcl helper 的位编码与异常处理，全程无适配器和目标配置。
+
+2026-12-11：移除退出保持认证布尔字段。采集回归不再篡改模板模拟认证，完整数据和成功 Halt/清理直接期望 Complete，缺块/读回警告仍为 Partial。分析夹具默认不含退役字段，另外覆盖旧字段 true/false 和旧源 Partial 的兼容读取。健康采集用例允许 30 秒无进展以容纳并行离线回归负载，专用 stall/log_only 探针仍为 5 秒，产品默认仍为 120 秒。输出放 artifacts/20261211_remove_exit_hold。
+
+2026-12-11：test_analysis_presentation.ps1 离线重放本机 hx280025_led_trap_001 及原报告保存的 symbols.elf。检查无 ELF/IDE 的七 CSR 控制台显示、缺失 CSR 不冒充零、异常边界与未验证帧提醒、NO_COLOR/纯文本无 ANSI，逐项对比原解析帧、变量及 Issues 保持不变，并校验原采集未改。PS5.1/7 各3项通过，输出在 artifacts/20261211_analysis_presentation。此检查依赖本机实测包，不是产品依赖，也不连接硬件。

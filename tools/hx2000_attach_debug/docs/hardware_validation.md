@@ -49,8 +49,16 @@
 
 `hx280025_led_running_001` 因未连接仿真器到板卡启动失败。`running_002` 使用旧初始化，PC/SP 全零，不作为有效采集证据。`stalled_001` 在 LED 自然停止之前采集，phase=1、counter=0x8951，属于预期运行状态。
 
-本轮采集仍为 Partial，原因是模板级 ExitHaltVerified=false。带 ELF 分析另保留 ELF 身份未人工确认提示；未修改历史 manifest 或使用 -ElfMatchConfirmed 消除提示。此处组合功能通过不等于所有模板传输方式均已认证。
+本轮原始采集使用 0.5.1-dev，状态为 Partial，原因是当时模板级 ExitHaltVerified=false。后续 0.5.2-dev 已移除该字段和对应状态限制，历史 manifest 保持原样。带 ELF 分析另保留 ELF 身份未人工确认提示，未使用 -ElfMatchConfirmed 消除提示。此处组合功能通过不等于其他组合已经验证。
 
 离线回归在 PowerShell 5.1 / 7.6.9 各通过 22 项采集测试、25 项分析测试，并通过原生 OpenOCD noinit 下的 DMI Tcl 模拟测试及 DTM 版本拒绝检查。开发证据保存在 `_dev/hx2000_attach_debug/artifacts/20261211_direct_capture/` 和 `20261211_analyze_symbols/`，属于可清理的本机开发材料。HX2800137 暂无未加密板卡，硬件测试延期。
 
-结果使用 PASS/FAIL/UNKNOWN 和具体依据。脚本没有 reset 命令、构建成功、合成数据回归通过均不能替代本表的板上结论。出现失败时保留完整文件，先定位阶段，不通过复位、擦写或修改认证标志绕过。本轮硬件验收使用未加密芯片。
+### Trap 模式补充实测（2026-12-11）
+
+`hx280025_led_trap_001` 使用采集端 0.5.2-dev，返回 Complete/0，40 项寄存器无缺项、44 块/45056 字节 SRAM 长度与 SHA256 全部通过，无读回警告且清理成功。初始 DMI 与后续 GDB 的 8 项共同读数一致。PC=mtvec=0x00600244，位于原厂异常循环；mcause=2，mepc=0x00602012，对应 demoTrapLeaf + 32 的非法指令。mtval 实读为 0xA0090000，仅记录实际值。
+
+`analysis_hx280025_led_trap_001` 使用用户确认匹配的 ELF。mode=2、phase=3、counter=0x10000、marker=0x54524150、cookie=0x5A5AA5A5，样本符合预期，非法指令 Trap 采集与故障地址定位通过。
+
+分析返回 Partial/1，唯一问题为 GDB 普通栈展开停止（previous frame inner to this frame）。报告的第 2 层地址 0x5A5AA5A5 是演示 cookie，不能作为真实调用帧，亦不能据此断言目标栈已损坏。异常入口未建立普通调用帧，PC 的函数名显示 unknown，但 mepc 已准确定位故障指令。跨异常入口栈展开未通过，不将输出的三帧视为已验证调用链。原始采集和分析报告保持不变，复核摘要在开发 artifacts/20261211_trap_demo/hardware_capture_verification.json。
+
+结果使用 PASS/FAIL/UNKNOWN 和具体依据。脚本没有 reset 命令、构建成功、合成数据回归通过均不能替代本表的板上结论。出现失败时保留完整文件，先定位阶段，不通过复位、擦写绕过。本轮硬件验收使用未加密芯片。

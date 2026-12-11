@@ -4,7 +4,7 @@
 
 本工具仅适用于未加密芯片。研发已确认加密芯片无法通过当前方式进行现场调试采集。使用前由操作者确认芯片未加密。
 
-未加密 HX280025C EDD / JTAG / HAAWKING LINK 110V1-ISO / IDE 2.3.17 已通过采集、离线分析和退出保持 Halt 功能验证。电气层面的 USB/复位观测、HX2800137 与 cJTAG 待测，具体证据见 [板上验证](hardware_validation.md)。模板级认证标志仍为 false。
+未加密 HX280025C EDD / JTAG / HAAWKING LINK 110V1-ISO / IDE 2.3.17 已通过采集、离线分析和退出保持 Halt 功能验证。电气层面的 USB/复位观测、HX2800137 与 cJTAG 待测，具体证据见 [板上验证](hardware_validation.md)。验证范围由文档记录，不作为用户配置项。
 
 ## 环境与预检查
 
@@ -39,11 +39,11 @@ $LASTEXITCODE
 
 | 退出码 | 状态 | 含义 |
 | --- | --- | --- |
-| 0 | Complete | 全部预定数据且退出保持 Halt 已认证 |
-| 1 | Partial | 数据有缺项，或退出保持 Halt 未认证 |
+| 0 | Complete | 全部预定数据读取完成、无读回异常警告，退出前确认 Halt 且后端清理成功 |
+| 1 | Partial | 寄存器或 SRAM 有缺项，或存在可疑读回/上下文变化警告 |
 | 2 | Failed | 连接、暂停、超时、后端、输出或清理失败 |
 
-**当前两个模板读全仍应为 Partial，因为 ExitHoldVerified 尚为 false。** 不要手改认证标志消除提示。Failed 也可能有可用数据，请保留整个目录。
+0.5.2-dev 起移除模板的 ExitHaltVerified 和采集包的 ExitHoldVerified 字段。Complete 表示本次采集任务完整完成，实板验证范围见验证文档，不再因历史认证标志自动返回 Partial。HaltBeforeExit 和 CleanupComplete 继续记录本次实际检查结果。Failed 也可能有可用数据，请保留整个目录。
 
 ## 采集格式
 
@@ -59,7 +59,7 @@ PC 与 SP 同时为零时产生 ReadbackWarnings，结果为 Partial。未加密
 
 | 文件 | 内容 |
 | --- | --- |
-| summary.txt | 状态、字节数、暂停确认、退出认证和清理摘要 |
+| summary.txt | 状态、字节数、退出前暂停确认、清理结果和读回警告 |
 | manifest.json | SchemaVersion=1，环境/配置指纹、区域、块清单、SHA256、缺口和错误 |
 | registers.json | PC、x0–x31、7 个 CSR，每项为 Read、Missing 或 NotAttempted |
 | memory/*.bin | 原始二进制，每块最多 1024 字节，只保存地址连续、响应完整的块 |
@@ -71,6 +71,24 @@ CSR 为 mstatus、mie、mtvec、mepc、mcause、mtval、mip；不可读或未暴
 0.2.2-dev 起同时识别厂商的 hx_mie/hx_mepc/hx_mcause/hx_mtval/hx_mip 等名称，报告仍使用统一 CSR 名称，并保存 GdbName/GdbNumber 供核对。若 PC 和全部 GPR 均读成零，会保留原始数据并在 ReadbackWarnings 中提示核对调试访问/安全/启动状态，结果不能为 Complete。此提示不将所有零值内存判为错误；ReadRamBytes 仅表示已完成的字节传输，不证明被保护区域的回读就是应用真实状态。
 
 地址按字节计，End 不包含结束地址，RV32、小端。块字段为 Region、Start、End、Length、Status、File、Sha256、Error。MissingRanges 包含未读取范围，不补零。寄存器 Value 是无符号数值，Hex 为八位十六进制字符串，未读值为 null。
+
+### SRAM 分块与文件边界
+
+区域边界由对应型号 `capture.psd1` 的 RamRegions 定义。每个区域从 Start 起按 1024 字节读取，单块范围为 `[块起点, min(块起点 + 1024, 区域 End))`，最后一块可以不足 1024 字节，读取不会跨过区域边界。1024 字节是当前软件选择，不是芯片硬件页大小，也不按变量、函数或堆栈划分。
+
+HX280025 当前预设如下。
+
+| 区域 | 地址范围（字节，End 不包含） | 大小 | 完整读取时的块数 |
+| --- | --- | --- | --- |
+| ram_m0_m1 | `[0x00000000, 0x00001000)` | 4096 字节 | 4 |
+| ram_ls4_ls7 | `[0x00010000, 0x00018000)` | 32768 字节 | 32 |
+| ram_gs0 | `[0x00018000, 0x0001A000)` | 8192 字节 | 8 |
+
+因此本型号读全时保存 44 个块文件，共 45056 字节。文件名包含区域名和八位十六进制起始地址，例如 `memory/ram_ls4_ls7_00010000.bin` 对应 `[0x00010000, 0x00010400)`。文件本身只存原始字节，地址、长度、读取状态和 SHA256 由 manifest.json 中的 MemoryBlocks 记录。
+
+分块使每次成功读取都能及时落盘、更新进度并独立校验。普通单块读取报错或响应不完整时，该块记录为 Missing，不保存为有效 `.bin`，流程继续尝试后续块；超时或后端退出则结束读取，保留此前完成的块，并记录尚未尝试的范围。已成功读取的全零块仍是有效数据，不能与缺失块混为一谈。
+
+分析端以清单中的地址和长度恢复布局，逐块检查文件长度和 SHA256，再按实际可用块重新计算缺口。不要忽略地址直接拼接所有 `.bin`：例如 M0/M1 与 LS4–LS7 之间存在未声明地址区间，读取失败也可能留下缺口，简单拼接会把后续数据放到错误地址。交付时保留整个采集目录，不用补零替代缺失数据。本版保留分块原始格式，未提供按区域导出功能。
 
 SnapshotAtomic=false：目标暂停后顺序读取，不能宣称 DMA/其他执行单元也被冻结。JSON 分别原子替换，整个目录不是事务；输出失败时最后清单可能落后于二进制，不能凭散落文件宣称完整。保留整个目录交给支持人员，注意 SRAM 可能包含客户数据。
 

@@ -124,7 +124,7 @@ function Invoke-HxCapture {
             return [pscustomobject]@{ ExitCode=0; Status='Prepared'; Output=$null; Plan=[ordered]@{
                 Chip=$configuration.Profile.Chip; TemplateId=$configuration.Profile.TemplateId; Transport=$configuration.Transport;
                 SpeedKHz=$configuration.SpeedKHz; Serial=$configuration.Serial; TotalRamBytes=$configuration.TotalBytes;
-                Tools=$tools; VersionsChecked=$false; HardwareAccess=$false; ExitHaltVerified=$configuration.Profile.ExitHaltVerified } }
+                Tools=$tools; VersionsChecked=$false; HardwareAccess=$false } }
         }
         if ([string]::IsNullOrWhiteSpace($Output)) {
             $Output = Join-Path (Get-Location).ProviderPath ('captures/capture_' + (Get-Date -Format 'yyyyMMdd_HHmmss') + '_' + [guid]::NewGuid().ToString('N').Substring(0,8))
@@ -141,10 +141,10 @@ function Invoke-HxCapture {
         foreach ($csr in $configuration.Profile.Csrs) {
             $registers.Csrs.Add([ordered]@{ Name=$csr.Name; Number=[int]$csr.Number; Status='NotAttempted'; Value=$null; Hex=$null; Error=$null })
         }
-        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.5.1-dev';
+        $manifest = [ordered]@{ SchemaVersion=1; Tool='HX2000 Attach Debug'; ToolVersion='0.5.2-dev';
             CaptureId=[guid]::NewGuid().ToString('N'); StartedUtc=[DateTime]::UtcNow.ToString('o'); FinishedUtc=$null;
             Status='InProgress'; ExitCode=$null; Error=$null; Stage='Preflight';
-            Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false; ExitHoldVerified=$false };
+            Target=[ordered]@{ Chip=$configuration.Profile.Chip; Xlen=32; ByteOrder='little'; HaltBeforeExit=$false };
             Configuration=[ordered]@{ TemplateId=$configuration.Profile.TemplateId; InputSha256=$configuration.InputSha256;
                 InputFingerprintScope=$configuration.InputFingerprintScope;
                 ConfigSha256=$configuration.ConfigSha256; ProfileSha256=$configuration.ProfileSha256; Transport=$configuration.Transport;
@@ -182,7 +182,6 @@ function Invoke-HxCapture {
         $manifest.Connection.TclPort = $context.TclPort
         Save-HxCapture $context
         Set-HxStage $context 'Start debug server'
-        if (-not $configuration.Profile.ExitHaltVerified) { Write-Warning 'Template has no board certification yet. Exit hold will remain unverified and the result cannot be Complete.' }
         # Keep native logs on stdout/stderr; vendor 2.5.32 omits the usual listener-ready message.
         $ocdArgs = @('-c','noinit','-c','debug_level 2',
             '-c', ('set ATTACH_TRANSPORT ' + $configuration.Transport), '-c', ('set ATTACH_SPEED_KHZ ' + $configuration.SpeedKHz))
@@ -257,7 +256,6 @@ function Invoke-HxCapture {
             if (-not $clean -and -not $fatal) { $fatal='Owned backend cleanup failed; inspect manifest CleanupDiagnostics.' }
             $manifest.CleanupComplete = $clean
             $manifest.Target.HaltBeforeExit = $context.HaltConfirmed
-            $manifest.Target.ExitHoldVerified = $clean -and $context.HaltConfirmed -and $configuration.Profile.ExitHaltVerified
             $manifest.FinishedUtc = [DateTime]::UtcNow.ToString('o')
             $manifest.Error = $fatal
             $missingRegisters = @(@($registers.Pc) + @($registers.Gpr.ToArray()) + @($registers.Csrs.ToArray()) | Where-Object { $null -eq $_ -or $_.Status -ne 'Read' }).Count
@@ -279,7 +277,7 @@ function Invoke-HxCapture {
                 }
             }
             if ($fatal -or -not $clean -or -not $context.HaltConfirmed) { $manifest.Status='Failed'; $manifest.ExitCode=2 }
-            elseif ($missingRegisters -gt 0 -or $context.ReadBytes -ne $context.TotalBytes -or -not $manifest.Target.ExitHoldVerified -or $manifest.ReadbackWarnings.Count -gt 0) { $manifest.Status='Partial'; $manifest.ExitCode=1 }
+            elseif ($missingRegisters -gt 0 -or $context.ReadBytes -ne $context.TotalBytes -or $manifest.ReadbackWarnings.Count -gt 0) { $manifest.Status='Partial'; $manifest.ExitCode=1 }
             else { $manifest.Status='Complete'; $manifest.ExitCode=0 }
             $manifest.MissingRegisterCount = $missingRegisters
             $manifest.MissingRamBytes = $context.TotalBytes - $context.ReadBytes
@@ -289,7 +287,7 @@ function Invoke-HxCapture {
                 Save-HxCapture $context
                 $summary = @(('Status: ' + $manifest.Status), ('Output: ' + $context.Output),
                     ('SRAM: {0}/{1} bytes' -f $context.ReadBytes, $context.TotalBytes), ('Halt confirmed before exit: ' + $context.HaltConfirmed),
-                    ('Exit hold board-verified: ' + $manifest.Target.ExitHoldVerified), ('Cleanup complete: ' + $clean), ('Error: ' + $fatal))
+                    ('Cleanup complete: ' + $clean), ('Error: ' + $fatal))
                 $summary += @($manifest.ReadbackWarnings | ForEach-Object { 'Readback warning: ' + $_ })
                 [IO.File]::WriteAllLines((Join-Path $context.Output 'summary.txt'), [string[]]$summary, (New-Object Text.UTF8Encoding($false)))
             } catch { $fatal = 'Output finalization failed: ' + $_.Exception.Message; $manifest.Status='Failed'; $manifest.ExitCode=2 }
@@ -299,7 +297,7 @@ function Invoke-HxCapture {
     if ($null -eq $context) { return [pscustomobject]@{ ExitCode=2; Status='Failed'; Output=$null; Error=$fatal } }
     return [pscustomobject]@{ ExitCode=$manifest.ExitCode; Status=$manifest.Status; Output=$context.Output; Error=$fatal;
         ReadRamBytes=$context.ReadBytes; PlannedRamBytes=$context.TotalBytes; HaltBeforeExit=$context.HaltConfirmed;
-        ExitHoldVerified=$manifest.Target.ExitHoldVerified; CleanupComplete=$clean }
+        CleanupComplete=$clean }
 }
 
 Export-ModuleMember -Function Invoke-HxCapture

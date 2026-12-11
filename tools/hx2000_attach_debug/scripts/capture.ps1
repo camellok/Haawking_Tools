@@ -7,14 +7,15 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 try {
+    . (Join-Path $PSScriptRoot 'internal/console_support.ps1')
     Import-Module (Join-Path $PSScriptRoot 'internal/capture_support.psm1') -Force
     $result = Invoke-HxCapture @PSBoundParameters
     if ($PrepareOnly -and $result.ExitCode -eq 0) { $result.Plan | ConvertTo-Json -Depth 6 }
     else {
-        Write-Host ('Capture status: ' + $result.Status)
+        Write-HxConsoleLine ('Capture status: ' + $result.Status) (Get-HxStatusTone $result.Status)
         if ($result.Output) { Write-Host ('Files: ' + $result.Output) }
-        if ($result.Error) { Write-Host ('Reason: ' + $result.Error) }
-        if ($result.Status -eq 'Partial') { Write-Host 'Read summary.txt for missing data or unverified exit-hold qualification.' }
+        if ($result.Error) { Write-HxConsoleLine ('Reason: ' + $result.Error) 'Error' }
+        if ($result.Status -eq 'Partial') { Write-HxConsoleLine 'Read summary.txt for missing data or readback warnings.' 'Warning' }
     }
     exit $result.ExitCode
 }

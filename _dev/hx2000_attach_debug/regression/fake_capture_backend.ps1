@@ -1,5 +1,6 @@
 param([string]$Kind, [string]$Scenario, [int]$GdbPort = 0, [int]$TclPort = 0, [string]$Fixture)
 $ErrorActionPreference = 'Stop'
+$snapshot = if ($Fixture) { Get-Content -LiteralPath $Fixture -Raw | ConvertFrom-Json } else { $null }
 $script:fakeDmControl = 0L
 $script:fakeDmiHalted = $false
 $script:fakeExamined = $false
@@ -32,6 +33,10 @@ function Invoke-FakeControl([string]$Commands) {
         if ($command -match '^format 0x%08x \[hx_attach_read_register 0x([0-9a-fA-F]+)\]$') {
             $number = [Convert]::ToInt32($Matches[1],16)
             $value = switch ($number) { 0x7b1 {0x600058} 0x1002 {0x800} 0x1001 {1} 0x7b0 {0x400000c3} 0x300 {33} 0x305 {35} 0x341 {36} 0x342 {37} 0x343 {38} default {throw 'Unexpected raw register.'} }
+            if ($null -ne $snapshot -and $number -ne 0x7b0) {
+                $index = switch ($number) { 0x7b1 {32} 0x1002 {2} 0x1001 {1} 0x300 {33} 0x305 {35} 0x341 {36} 0x342 {37} 0x343 {38} }
+                $value = [uint32]$snapshot.Registers[$index]
+            }
             if ($Scenario -eq 'zero_readback') {$value = if ($number -eq 0x300) {0x1800} else {0}}
             if ($Scenario -eq 'zero_pc_sp' -and $number -in @(0x7b1,0x1002)) {$value=0}
             $null = $output.AppendLine(('0x{0:x8}' -f $value)); continue
@@ -91,7 +96,6 @@ if ($Kind -eq 'OpenOcd') {
     exit 0
 }
 if ($Kind -ne 'Gdb') { throw 'Unknown fake backend kind.' }
-$snapshot = if ($Fixture) { Get-Content -LiteralPath $Fixture -Raw | ConvertFrom-Json } else { $null }
 $names = @('zero','ra','sp','gp','tp','t0','t1','t2','s0','s1','a0','a1','a2','a3','a4','a5','a6','a7','s2','s3','s4','s5','s6','s7','s8','s9','s10','s11','t3','t4','t5','t6',
     'pc','mstatus','mie','mtvec','mepc','mcause','mtval','mip')
 $memoryRequests = 0

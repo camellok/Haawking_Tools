@@ -23,7 +23,7 @@ function New-Capture([string]$Name){
     for($i=0;$i -lt 32;$i++){$value=if($i -eq 0){0}else{[long]$fixtureInfo.registers[$i]};$registers.Gpr+=[ordered]@{Name=('x'+$i);Status='Read';Value=$value;Hex=('0x{0:X8}' -f $value)}}
     foreach($name in @('mstatus','mie','mtvec','mepc','mcause','mtval','mip')){$value=if($name -eq 'mcause'){2}else{0};$registers.Csrs+=[ordered]@{Name=$name;Status='Read';Value=$value;Hex=('0x{0:X8}' -f $value)}}
     Save-Json (Join-Path $path 'registers.json') $registers
-    Save-Json (Join-Path $path 'manifest.json') ([ordered]@{SchemaVersion=1;CaptureId='synthetic_fixture';Status='Complete';RegistersFile='registers.json';SnapshotAtomic=$false;Target=@{Xlen=32;ByteOrder='little';Chip='Synthetic_RV32';ExitHoldVerified=$true};MemoryRegions=@(@{Name='fixture_ram';Start=65536;End=81920});MemoryBlocks=$blocks;PlannedRamBytes=16384;ReadRamBytes=16384})
+    Save-Json (Join-Path $path 'manifest.json') ([ordered]@{SchemaVersion=1;CaptureId='synthetic_fixture';Status='Complete';RegistersFile='registers.json';SnapshotAtomic=$false;Target=@{Xlen=32;ByteOrder='little';Chip='Synthetic_RV32'};MemoryRegions=@(@{Name='fixture_ram';Start=65536;End=81920});MemoryBlocks=$blocks;PlannedRamBytes=16384;ReadRamBytes=16384})
     return $path
 }
 function Get-TreeHash([string]$Root){return (@(Get-ChildItem -LiteralPath $Root -File -Recurse|Sort-Object FullName|ForEach-Object {$_.FullName+':'+(Get-FileHash -LiteralPath $_.FullName).Hash}) -join "`n")}
@@ -32,9 +32,16 @@ try {
     $original=New-Capture 'original'
     $originalHash=Get-TreeHash $original
     $elf=Join-Path $Fixture 'fixture.elf'
-    $cases=@('no_elf','symbols','variables','ambiguous','qualified','missing_block','corrupt_block','missing_stack','missing_register','no_debug','no_unwind','adjacent_regions','wrong_arch','wrong_layout','malformed_elf','expression','unknown_object','local_object','path_escape','overlap','bad_register','unknown_schema','existing_output','no_ide','inside_capture')
+    $cases=@('no_elf','legacy_hold_true','legacy_hold_false','legacy_partial','symbols','variables','ambiguous','qualified','missing_block','corrupt_block','missing_stack','missing_register','no_debug','no_unwind','adjacent_regions','wrong_arch','wrong_layout','malformed_elf','expression','unknown_object','local_object','path_escape','overlap','bad_register','unknown_schema','existing_output','no_ide','inside_capture')
     foreach($case in $cases) {
         $capture=$original;$caseElf=$elf;$names=@();$qualifier=$null;$expected=0;$confirmed=$true
+        if($case -in @('legacy_hold_true','legacy_hold_false','legacy_partial')) {
+            $capture=New-Capture $case
+            $legacy=Get-Content (Join-Path $capture 'manifest.json') -Raw|ConvertFrom-Json
+            $legacy.Target|Add-Member -NotePropertyName ExitHoldVerified -NotePropertyValue ($case -eq 'legacy_hold_true')
+            if($case -eq 'legacy_partial'){$legacy.Status='Partial';$expected=1}
+            Save-Json (Join-Path $capture 'manifest.json') $legacy
+        }
         if($case -in @('missing_block','corrupt_block','missing_stack','missing_register','path_escape','overlap','bad_register','unknown_schema')){
             $capture=New-Capture $case;$manifest=Get-Content (Join-Path $capture 'manifest.json') -Raw|ConvertFrom-Json;$regs=Get-Content (Join-Path $capture 'registers.json') -Raw|ConvertFrom-Json
             switch($case){

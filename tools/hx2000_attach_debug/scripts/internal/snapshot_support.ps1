@@ -44,7 +44,6 @@ function Read-HxSnapshot([string]$Capture) {
     $issues = New-Object 'System.Collections.Generic.List[string]'
     if ($null -ne $manifest.PSObject.Properties['ReadbackWarnings']) { foreach ($warning in $manifest.ReadbackWarnings) { $issues.Add('Capture readback warning: ' + [string]$warning) } }
     if ($manifest.Status -ne 'Complete') { $issues.Add('Source capture status is ' + $manifest.Status + '; this analysis does not certify target state.') }
-    if (-not $manifest.Target.ExitHoldVerified) { $issues.Add('Source exit hold was not board-verified.') }
     $regions = @($manifest.MemoryRegions)
     if ($regions.Count -lt 1 -or $regions.Count -gt 64) { throw 'Invalid memory region count.' }
     $regionMap = @{}; $lastEnd = 0L; $planned = 0L

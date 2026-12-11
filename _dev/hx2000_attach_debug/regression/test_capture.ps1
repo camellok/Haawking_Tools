@@ -11,12 +11,6 @@ $null = New-Item -ItemType Directory -Path $tool
 Copy-Item -LiteralPath (Join-Path $repo 'tools/hx2000_attach_debug/scripts') -Destination $tool -Recurse
 $null=New-Item -ItemType Directory -Path (Join-Path $tool 'configs/user') -Force
 Copy-Item -LiteralPath (Join-Path $repo 'tools/hx2000_attach_debug/configs/templates') -Destination (Join-Path $tool 'configs') -Recurse
-# Certification is simulated ONLY in this disposable fake-backend copy.
-foreach ($chip in @('hx2800137','hx280025')) {
-    $file = Join-Path $tool ('configs/templates/' + $chip + '/capture.psd1')
-    $text = [IO.File]::ReadAllText($file).Replace('ExitHaltVerified = $false','ExitHaltVerified = $true')
-    [IO.File]::WriteAllText($file, $text, (New-Object Text.UTF8Encoding($false)))
-}
 $catalogFile = Join-Path $tool 'configs/templates/catalog.json'
 $catalog = Get-Content -LiteralPath $catalogFile -Raw | ConvertFrom-Json
 foreach ($entry in $catalog.Templates) { $entry.ProfileSha256 = (Get-FileHash -LiteralPath (Join-Path $tool ('configs/templates/' + $entry.Directory + '/capture.psd1'))).Hash.ToLowerInvariant() }
@@ -54,23 +48,15 @@ $userConfig = Join-Path $tool 'configs/user/customer_fixture.cfg'
 [IO.File]::WriteAllText($userConfig, "set ATTACH_TEMPLATE hx2800137_ede`nset ATTACH_TRANSPORT cjtag`nset ATTACH_SPEED_KHZ 500`nset ATTACH_ADAPTER_SERIAL ABC_123`n")
 $writer = & $module { (Get-Command Write-HxJson).ScriptBlock }
 try {
-    $scenarios = if ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp','initial_context_mismatch','wrong_id','wrong_dtm') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','initial_context_mismatch','wrong_id','wrong_dtm','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','unverified','output_failure') }
+    $scenarios = if ($ReadbackChecksOnly) { @('vendor_csr_names','zero_readback','zero_pc_sp','initial_context_mismatch','wrong_id','wrong_dtm') } elseif ($DefaultTimeoutProbeOnly) { @('stall') } else { @('vendor_csr_names','zero_readback','zero_pc_sp','initial_context_mismatch','wrong_id','wrong_dtm','no_ready_log','log_only','complete','hx2800137','user_config','partial','malformed','stall','crash','not_halted','flood','cleanup_failure','unsupported','no_qualification','output_failure') }
     foreach ($scenario in $scenarios) {
         $state.Scenario = $scenario
         $state.Calls.Clear()
         $out = Join-Path $OutputRoot ('captures/' + $scenario)
         $clock = [Diagnostics.Stopwatch]::StartNew()
-        # Five seconds keeps the synthetic timeout short without timing out a cold PowerShell startup/version query.
-        $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -in @('stall','log_only')) { 5 } else { 8 }
+        # Failure probes stay short; healthy cases allow for cold startup and concurrent offline test load.
+        $limit = if ($DefaultTimeoutProbeOnly) { 120 } elseif ($scenario -in @('stall','log_only')) { 5 } else { 30 }
         $caseConfig = if ($scenario -eq 'hx2800137') { Join-Path $tool 'configs/templates/hx2800137/attach.cfg' } elseif ($scenario -eq 'user_config') { $userConfig } else { $config }
-        if ($scenario -eq 'unverified') {
-            & $module { $script:HxForceUnverifiedForTest = $true }
-            $profilePath = Join-Path $tool 'configs/templates/hx280025/capture.psd1'
-            $profileText = [IO.File]::ReadAllText($profilePath)
-            [IO.File]::WriteAllText($profilePath, $profileText.Replace('ExitHaltVerified = $true','ExitHaltVerified = $false'))
-            $catalog.Templates[1].ProfileSha256 = (Get-FileHash -LiteralPath $profilePath).Hash.ToLowerInvariant()
-            $catalog | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $catalogFile -Encoding UTF8
-        }
         if ($scenario -eq 'output_failure') {
             & $module {
                 param($Original)
@@ -84,18 +70,14 @@ try {
         try { $result = Invoke-HxCapture -Config $caseConfig -Output $out -NoProgressTimeoutSeconds $limit 6>$null 3>$null }
         finally {
             & $module { param($Original) Set-Item -Path Function:script:Write-HxJson -Value $Original } $writer
-            if ($scenario -eq 'unverified') {
-                [IO.File]::WriteAllText($profilePath, $profileText)
-                $catalog.Templates[1].ProfileSha256 = (Get-FileHash -LiteralPath $profilePath).Hash.ToLowerInvariant()
-                $catalog | ConvertTo-Json -Depth 6 | Set-Content -LiteralPath $catalogFile -Encoding UTF8
-            }
         }
         $manifest = Get-Content -LiteralPath (Join-Path $out 'manifest.json') -Raw | ConvertFrom-Json
-        $expectCode = switch ($scenario) { 'vendor_csr_names' {0} 'zero_readback' {1} 'zero_pc_sp' {1} 'initial_context_mismatch' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'unverified' {1} default {2} }
+        if ($null -ne $manifest.Target.PSObject.Properties['ExitHoldVerified'] -or $null -ne $result.PSObject.Properties['ExitHoldVerified']) { throw 'Retired exit-hold field was emitted.' }
+        $expectCode = switch ($scenario) { 'vendor_csr_names' {0} 'zero_readback' {1} 'zero_pc_sp' {1} 'initial_context_mismatch' {1} 'no_ready_log' {0} 'complete' {0} 'hx2800137' {0} 'user_config' {0} 'flood' {0} 'partial' {1} 'malformed' {1} 'no_qualification' {0} default {2} }
         if ($result.ExitCode -ne $expectCode) { throw ($scenario + ': expected exit ' + $expectCode + '; ' + ($result | ConvertTo-Json -Compress)) }
         if ($scenario -in @('no_ready_log','complete','flood','hx2800137','user_config')) {
             $expectedBytes = if ($scenario -in @('hx2800137','user_config')) { 32768 } else { 45056 }
-            if ($result.ReadRamBytes -ne $expectedBytes -or -not $result.CleanupComplete -or -not $result.ExitHoldVerified) { throw 'Incomplete complete-case result.' }
+            if ($result.ReadRamBytes -ne $expectedBytes -or -not $result.CleanupComplete -or -not $result.HaltBeforeExit) { throw 'Incomplete complete-case result.' }
         }
         if ($scenario -in @('partial','malformed')) {
             if ($result.ReadRamBytes -ne 44032 -or @($manifest.MemoryBlocks | Where-Object {$_.Status -eq 'Missing'}).Count -ne 1) { throw 'Missing-block accounting failed.' }
@@ -112,7 +94,7 @@ try {
             }
             if ($DefaultTimeoutProbeOnly -and ($clock.ElapsedMilliseconds -lt 120000 -or $manifest.StatusUpdates -lt 100)) { throw 'Default timeout/UI cadence was not exercised.' }
         }
-        if ($scenario -eq 'unverified' -and ($result.ExitHoldVerified -or $result.ReadRamBytes -ne 45056)) { throw 'Unverified hardware was marked complete.' }
+        if ($scenario -eq 'no_qualification' -and ($result.ExitCode -ne 0 -or $result.ReadRamBytes -ne 45056)) { throw 'Complete capture still depends on qualification metadata.' }
         if ($scenario -eq 'output_failure' -and ($result.ReadRamBytes -ne 1024 -or -not $result.CleanupComplete)) { throw 'Output failure lost partial data or left a backend.' }
         if ($scenario -ne 'output_failure') {
             $missingBytes=0L

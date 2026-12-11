@@ -28,10 +28,10 @@ try {
         $name=$fixture.Chip+'_mode_'+$fixture.Mode
         $capture=Join-Path $OutputRoot ($name+'/capture')
         $result=Invoke-HxCapture -Config (Join-Path $ToolRoot ('configs/templates/'+$fixture.Chip+'/attach.cfg')) -Output $capture 6>$null 3>$null
-        if($result.ExitCode -ne 1 -or $result.ExitHoldVerified -or -not $result.CleanupComplete){throw ('Capture did not preserve qualification boundary: '+($result|ConvertTo-Json -Compress))}
+        if($result.ExitCode -ne 0 -or -not $result.HaltBeforeExit -or -not $result.CleanupComplete){throw ('Capture did not complete with confirmed halt: '+($result|ConvertTo-Json -Compress))}
         $before=(Get-FileHash (Join-Path $capture 'manifest.json')).Hash
         $analysis=Invoke-HxAnalyze -Capture $capture -Elf $fixture.Elf -ElfMatchConfirmed -Variable g_demo_counter,g_demo_status,g_demo_samples,g_demo_sample_ptr,s_demo_cookie -Output (Join-Path $OutputRoot ($name+'/analysis')) 6>$null 3>$null
-        if($analysis.ExitCode -ne 1){throw ('Analysis failed: '+($analysis|ConvertTo-Json -Compress))}
+        if($analysis.ExitCode -ne 0){throw ('Analysis failed: '+($analysis|ConvertTo-Json -Compress))}
         $report=Get-Content (Join-Path $analysis.Output 'report.json') -Raw|ConvertFrom-Json
         if($report.VerifiedRamBytes -ne $result.PlannedRamBytes){throw 'RAM coverage mismatch.'}
         if((Get-FileHash (Join-Path $capture 'manifest.json')).Hash -ne $before){throw 'Analysis modified source manifest.'}

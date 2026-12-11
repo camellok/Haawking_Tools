@@ -13,7 +13,6 @@
     TargetName = 'riscv.cpu'
     SupportedOpenOcdVersions = @('2.5.32')
     SupportedGdbMajorVersions = @(12)
-    ExitHaltVerified = $false
     PcRegister = 'pc'
     GprCount = 32
     # Chip-wide candidates from the supplied vendor linker MEMORY layout.

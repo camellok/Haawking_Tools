@@ -28,7 +28,7 @@ static DEMO_FUNCTION void demoStallLeaf(uint32_t cookie)
     /* Deliberate foreground stall: no trap replacement or saved context block. */
     while (1)
     {
-        __asm__ volatile ("nop" : : : "memory");
+        NOP;
         (void)stackCookie;
     }
 }
@@ -36,6 +36,33 @@ static DEMO_FUNCTION void demoStallLeaf(uint32_t cookie)
 static DEMO_FUNCTION void demoStallEntry(void)
 {
     demoStallLeaf(DEMO_STATIC_COOKIE);
+    __asm__ volatile ("" : : : "memory");
+}
+
+static DEMO_FUNCTION void demoTrapLeaf(uint32_t cookie)
+{
+    volatile uint32_t stackCookie = cookie;
+
+    s_demo_cookie = stackCookie;
+    g_demo_status.marker = DEMO_TRAP_MARKER;
+    g_demo_status.phase = DEMO_PHASE_TRAP_PENDING;
+
+    /* All-zero instruction encoding is illegal, independent of RVC support.
+     * Preserve the vendor mtvec/trap entry; capture must read the real CSRs.
+     */
+    __asm__ volatile (".2byte 0x0000" : : : "memory");
+
+    /* The vendor trap entry does not return. Keep an unexpected return safe. */
+    while (1)
+    {
+        NOP;
+        (void)stackCookie;
+    }
+}
+
+static DEMO_FUNCTION void demoTrapEntry(void)
+{
+    demoTrapLeaf(DEMO_STATIC_COOKIE);
     __asm__ volatile ("" : : : "memory");
 }
 
@@ -52,6 +79,12 @@ static DEMO_FUNCTION void demoProcessCycle(void)
         (g_demo_counter == DEMO_STALL_ITERATION))
     {
         demoStallEntry();
+    }
+
+    if ((DEMO_MODE == DEMO_MODE_TRAP) &&
+        (g_demo_counter == DEMO_STALL_ITERATION))
+    {
+        demoTrapEntry();
     }
 
     if ((g_demo_counter % DEMO_LED_TOGGLE_ITERATIONS) == 0U)
